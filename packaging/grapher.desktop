@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Grapher
+Comment=Graphing calculator: functions, equations, variation tables and fractals
+Exec=grapher
+Icon=grapher
+Terminal=false
+Categories=Education;Science;Math;

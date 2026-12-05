@@ -1,0 +1,47 @@
+# Push a tag like v0.2.0 to build Grapher-x86_64.AppImage and Grapher.exe and publish them as a release.
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    # glibc 2.28: the AppImage then runs on Linux from 2018 on, not only on the newest distros
+    container: quay.io/pypa/manylinux_2_28_x86_64
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+      - run: ~/.cargo/bin/cargo build --release --locked
+        working-directory: engine
+      - name: AppImage
+        run: |
+          mkdir -p AppDir/usr/bin
+          cp engine/target/release/grapher AppDir/usr/bin/
+          cp packaging/grapher.desktop packaging/grapher.png AppDir/
+          ln -s usr/bin/grapher AppDir/AppRun
+          curl -sSfLo appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 ./appimagetool AppDir Grapher-x86_64.AppImage
+      - uses: actions/upload-artifact@v4
+        with: {name: linux, path: Grapher-x86_64.AppImage}
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update --no-self-update stable
+      - run: cargo build --release --locked
+        working-directory: engine
+      - run: Copy-Item engine/target/release/grapher.exe Grapher.exe
+      - uses: actions/upload-artifact@v4
+        with: {name: windows, path: Grapher.exe}
+  release:
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {merge-multiple: true}
+      - run: gh release create "$GITHUB_REF_NAME" Grapher-x86_64.AppImage Grapher.exe --repo "$GITHUB_REPOSITORY" --title "Grapher $GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

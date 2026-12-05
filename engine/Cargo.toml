@@ -1,0 +1,22 @@
+[package]
+name = "grapher"
+version = "0.1.0"
+edition = "2021"
+description = "Graphing calculator: functions, equations, variation tables and fractals"
+license = "MIT"
+
+# the Windows .exe gets the app icon (built on Windows, where the resource compiler is)
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[dependencies]
+wgpu = "30"
+pollster = "1"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+
+# the graphics library is big: build it in parallel, only the engine's own math needs one unit
+[profile.release.package."*"]
+codegen-units = 16

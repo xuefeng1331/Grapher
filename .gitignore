@@ -1,0 +1,5 @@
+engine/target/
+.venv/
+AppDir/
+*.AppImage
+*.exe

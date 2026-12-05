@@ -1,0 +1,1117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Grapher</title>
+<style>
+:root{--paper:#fbfcfe;--ink:#1d2440;--muted:#5f6886;--line:#d5dcea;--rule:#e2e9f5;--margin:#e9a3a3;--field:#fff;
+  --accent:#5b3cc4;--error:#b8322a;--focus:rgba(91,60,196,.06);
+  --serif:"STIX Two Text","STIX Two Math","Latin Modern Roman","CMU Serif",Georgia,serif;
+  --sans:Lexend,Inter,ui-sans-serif,system-ui,sans-serif;color-scheme:light}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{display:grid;grid-template-columns:360px 1fr;height:100vh;height:100dvh;background:var(--paper);color:var(--ink);font:15px/1.5 var(--sans);overflow:hidden}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button,input,select{font:inherit;color:inherit}
+aside{height:100vh;height:100dvh;overflow-y:auto;border-right:1px solid var(--line);background:var(--paper)}
+header{display:flex;align-items:center;gap:10px;padding:16px 16px 12px}
+h1{flex:1;margin:0;font:italic 600 26px/1 var(--serif);letter-spacing:-.01em}
+h2{margin:0 0 4px;font-size:14px;font-weight:600}
+#status{font-size:12px;color:var(--error)}
+select,input[type=number],input.num{min-width:0;padding:4px 6px;font-size:13px;background:var(--field);border:1px solid var(--line);border-radius:6px}
+header select{max-width:120px}
+.lang{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.lang button{border:0;background:var(--field);padding:3px 8px;font-size:12px;cursor:pointer;color:var(--muted)}
+.lang button[aria-pressed=true]{background:var(--accent);color:var(--paper)}
+
+/* the notebook page: ruled lines every 44px, red margin line; every row and row extra is 44px tall */
+.sheet{position:relative;border-top:1px solid var(--rule);background:linear-gradient(var(--rule) 1px,transparent 1px) 0 43px/100% 44px}
+.sheet::before{content:"";position:absolute;top:0;bottom:0;left:40px;width:2px;background:var(--margin);opacity:.75;pointer-events:none}
+.row{position:relative;display:grid;grid-template-columns:40px 1fr auto 36px;grid-auto-rows:44px;align-items:center}
+.row:focus-within{background:var(--focus)}
+.dot{height:44px;padding:0;border:0;background:none;cursor:pointer;display:grid;place-items:center}
+.dot::after{content:"";width:14px;height:14px;border-radius:50%;border:2.5px solid var(--c);background:var(--c)}
+.row.off .dot::after{background:transparent}
+.expr{height:44px;min-width:0;padding:12px 8px 4px 14px;border:0;outline:none;background:transparent;font:italic 20px/1 var(--serif);color:var(--ink)}
+.expr:focus-visible{box-shadow:inset 0 -2px 0 var(--accent)}
+.expr::placeholder{color:#a3abc2}
+.tag{padding-right:4px;white-space:nowrap}
+.tag button{padding:2px 7px;border:1px solid var(--line);border-radius:5px;background:var(--field);color:var(--accent);font-size:11px;font-weight:600;cursor:pointer}
+.tag button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--paper)}
+.del{height:44px;border:0;background:none;font-size:20px;color:var(--muted);cursor:pointer;opacity:.35}
+.row:hover .del,.row:focus-within .del,.del:focus-visible{opacity:1}
+.del:hover{color:var(--error)}
+.extra{grid-column:2/5;display:contents}
+.msg{grid-column:2/5;padding-left:14px;font-size:13px;line-height:44px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.msg.err{color:var(--error)}
+.msg.val{font:italic 18px/44px var(--serif);color:var(--ink)}
+.addsl{line-height:1.6;margin-left:8px;border:1px solid var(--line);background:var(--field);color:var(--accent);border-radius:999px;padding:1px 10px;cursor:pointer;font-size:12px}
+.sl,.fr{grid-column:2/5;display:flex;align-items:center;gap:6px;padding:0 10px 0 14px;font-size:12px;color:var(--muted)}
+.sl input[type=range]{flex:1;min-width:0;accent-color:var(--c)}
+.sl input[type=number]{width:54px;text-align:center;-moz-appearance:textfield}
+.sl input::-webkit-inner-spin-button,.fr input::-webkit-inner-spin-button{display:none}
+.fr input{width:90px;-moz-appearance:textfield}
+.play{width:30px;height:26px;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--c);cursor:pointer;font-size:11px;flex:none}
+.play[aria-pressed=true]{background:var(--c);color:var(--paper);border-color:var(--c)}
+.add{display:block;width:100%;height:44px;padding-left:54px;border:0;background:none;text-align:left;color:var(--muted);cursor:pointer}
+.add:hover{color:var(--accent)}
+
+section,details{padding:12px 16px;border-top:1px solid var(--line)}
+summary{font-size:14px;font-weight:600;cursor:pointer}
+details[open] summary{margin-bottom:10px}
+.view{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:8px;align-items:center;font-size:13px}
+.view input,.view select{width:100%}
+.note{margin:8px 0 0;font-size:12px;color:var(--muted)}
+.opts label{display:flex;gap:8px;align-items:baseline;padding:3px 0;font-size:14px}
+.opts input{accent-color:var(--accent)}
+.secondary{margin-top:10px;padding:5px 12px;border:1px solid var(--line);border-radius:6px;background:var(--field);cursor:pointer;font-size:13px}
+.help{margin:0;padding-left:18px;font-size:13px;color:var(--muted)}
+.help li{margin:4px 0}
+.help b{font:italic 400 17px var(--serif);color:var(--ink)}
+.keys{display:none;flex-wrap:wrap;gap:6px;padding:10px 16px;border-top:1px solid var(--line)}
+.keys button{min-width:44px;height:40px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--field);font:italic 18px var(--serif)}
+
+main{position:relative;display:flex;flex-direction:column;min-width:0;height:100vh;height:100dvh}
+#stage{position:relative;flex:1 1 0;min-height:0;display:flex;flex-direction:column}
+.pane{position:relative;flex:1 1 0;min-height:0;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#cv{cursor:crosshair}
+#cv.drag{cursor:grabbing}
+.tools{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:8px;z-index:2}
+.tools button{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:#ffffffe0;color:var(--ink);cursor:pointer;font-size:18px;line-height:1;box-shadow:0 1px 3px rgba(29,36,64,.12)}
+.tools button:hover{border-color:var(--accent);color:var(--accent)}
+#coord{position:absolute;right:12px;bottom:10px;font:12px ui-monospace,Menlo,monospace;color:var(--muted);background:#ffffffe0;border:1px solid var(--line);padding:3px 9px;border-radius:7px;pointer-events:none}
+#coord:empty{display:none}
+
+/* the variation table, drawn the way the textbook does */
+#bbt{flex:0 0 auto;max-height:50%;overflow:auto;padding:10px 16px 16px;border-top:1px solid var(--line);background:var(--paper)}
+#bbt header{flex-wrap:wrap;align-items:baseline;gap:2px 18px;padding:0 0 8px}
+#bbt h2{margin:0}
+.fx{font:italic 18px var(--serif)}
+#bbt .close{margin-left:auto;align-self:center;border:0;background:none;font-size:22px;line-height:1;color:var(--muted);cursor:pointer}
+#bbt-note{margin:0 0 8px}
+#bbt-note.error{color:var(--error);font-size:14px}
+#bbt-facts{display:flex;flex-wrap:wrap;gap:4px 20px;margin:0 0 10px;font-size:14px;color:var(--muted)}
+#bbt-facts .fx{font-size:17px;color:var(--ink)}
+.bbt{display:grid;width:max-content;border:1.5px solid var(--ink);font:18px var(--serif);transition:opacity .15s}
+.bbt:empty{display:none}
+.bbt.busy{opacity:.45}
+.bbt>div{display:grid;place-items:center;padding:0 8px;white-space:nowrap}
+.bbt .r1,.bbt .r2{height:38px;border-bottom:1px solid var(--ink)}
+.bbt .r3{height:116px;grid-template-rows:repeat(3,1fr)}
+.bbt .h{justify-items:start;border-right:1.5px solid var(--ink);font-style:italic}
+.bbt .h.r3{grid-template-rows:1fr}
+.bbt .top{grid-row:1}.bbt .middle{grid-row:2}.bbt .bottom{grid-row:3}
+.bbt .bars{background:linear-gradient(90deg,transparent calc(50% - 3.5px),var(--ink) 0 calc(50% - 2px),transparent 0 calc(50% + 2px),var(--ink) 0 calc(50% + 3.5px),transparent 0)}
+.bbt .r3.bars{grid-template-columns:1fr 16px 1fr}
+.bbt .r3.bars .left{grid-column:1;justify-self:end}
+.bbt .r3.bars .right{grid-column:3;justify-self:start}
+.bbt .gap{background:repeating-linear-gradient(135deg,transparent 0 6px,var(--line) 6px 7.5px)}
+.bbt svg{grid-row:1/-1;width:100%;height:100%}
+.bbt path{fill:none;stroke:var(--ink);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+@media (prefers-reduced-motion:reduce){.bbt,main{transition:none}}
+@media (max-width:760px){ /* phone: the graph on top and staying there, formulas underneath */
+  body{display:flex;flex-direction:column;height:auto;overflow:auto}
+  main{order:-1;position:sticky;top:0;z-index:5;height:52vh;height:52dvh;background:var(--paper);border-bottom:1px solid var(--line);transition:height .2s}
+  body.typing main{height:30vh;height:30dvh} /* typing: keep the formula visible above the keyboard */
+  body.typing .tools{display:none}
+  aside{height:auto;border-right:0;overflow:visible}
+  #bbt{max-height:none}
+}
+@media (pointer:coarse){ /* touch screens: finger-sized controls and the math keys */
+  .keys{display:flex}
+  select,input[type=number],input.num{font-size:16px} /* iOS zooms the page into anything smaller */
+  .tag button{min-height:36px;padding:6px 12px;font-size:13px}
+  .row{grid-template-columns:40px 1fr auto 44px}
+  .play{width:44px;height:36px}
+  .opts label{padding:8px 0}
+  .secondary{min-height:40px}
+  .tools button{width:44px;height:44px}
+}
+</style>
+</head>
+<body>
+<aside>
+  <header>
+    <h1 data-t="title">Grapher</h1>
+    <span id="status"></span>
+    <select id="examples" aria-label="Examples"></select>
+    <div class="lang" role="group" aria-label="Language"><button data-lang="en">EN</button><button data-lang="vi">VI</button></div>
+  </header>
+  <div class="sheet">
+    <div id="list"></div>
+    <button id="add" class="add" type="button" data-t="add">+ Add formula</button>
+  </div>
+  <div id="keys" class="keys"></div>
+  <details>
+    <summary data-t="view">View</summary>
+    <div class="view">
+      <span>x</span><input class="num" data-view="xmin"><span data-t="to">to</span><input class="num" data-view="xmax">
+      <span>y</span><input class="num" data-view="ymin"><span data-t="to">to</span><input class="num" data-view="ymax">
+      <span>t, θ</span><input class="num" data-view="tmin" data-tph="auto"><span data-t="to">to</span><input class="num" data-view="tmax" data-tph="auto">
+    </div>
+    <p class="note" data-t="equalNote">With equal axes on, the other range follows the window’s shape.</p>
+    <button id="reset" class="secondary" type="button" data-t="reset">Reset view</button>
+  </details>
+  <details open class="opts">
+    <summary data-t="options">Options</summary>
+    <label><input type="checkbox" data-opt="equal"> <span data-t="optEqual">Equal axes, so circles look round</span></label>
+    <label><input type="checkbox" data-opt="pts"> <span data-t="optPts">Roots, highs and lows, crossings</span></label>
+    <label><input type="checkbox" data-opt="der"> <span data-t="optDer">Derivative f′(x), dotted</span></label>
+  </details>
+  <details>
+    <summary data-t="help">How to type formulas</summary>
+    <ul class="help" id="help"></ul>
+  </details>
+</aside>
+<main>
+  <div id="stage">
+    <div id="v2" class="pane">
+      <canvas id="cv"></canvas>
+      <div class="tools">
+        <button id="zin" data-ttitle="zoomIn">+</button>
+        <button id="zout" data-ttitle="zoomOut">−</button>
+        <button id="home" data-ttitle="reset">⟲</button>
+        <button id="png" data-ttitle="png">⤓</button>
+      </div>
+      <div id="coord"></div>
+    </div>
+  </div>
+  <section id="bbt" hidden>
+    <header>
+      <h2 data-t="bbtTitle">Variation table</h2><span class="fx" id="bbt-f"></span><span class="fx" id="bbt-df"></span>
+      <button type="button" class="close" id="bbt-close" aria-label="Close">×</button>
+    </header>
+    <p class="note" id="bbt-note" hidden></p>
+    <p id="bbt-facts" hidden></p>
+    <div class="bbt" id="bbt-grid"></div>
+  </section>
+</main>
+<script>
+// ---------- words: English and Vietnamese ----------
+const TEXT = {
+  en: {
+    title: 'Grapher', add: '+ Add formula', placeholder: 'Type an equation…', examples: 'Examples…', view: 'View', to: 'to',
+    reset: 'Reset view', options: 'Options',
+    equalNote: 'With equal axes on, the other range follows the window’s shape.',
+    optEqual: 'Equal axes, so circles look round', optPts: 'Roots, highs and lows, crossings', optDer: 'Derivative f′(x), dotted',
+    help: 'How to type formulas', zoomIn: 'Zoom in', zoomOut: 'Zoom out', png: 'Save as PNG',
+    bbtTitle: 'Variation table', bbtBtn: 'Table', bbtOpen: 'Show the variation table',
+    show: 'Show / hide', del: 'Delete', auto: 'auto', addSliders: n => `+ add slider${n > 1 ? 's' : ''}`, steps: 'steps',
+    rainbow: 'rainbow', rowColour: 'row colour', animate: 'Animate', unreachable: 'Rust engine not reachable', replace: 'Replace your formulas with this example?',
+    root: 'x-intercept', max: 'maximum', min: 'minimum', max0: 'maximum, touches the x-axis', min0: 'minimum, touches the x-axis',
+    yint: 'y-intercept', cross: 'intersection', slope: 'slope', digits: d => `${d}-digit math`,
+    v: 'Vertical asymptote', h: 'Horizontal asymptote', o: 'Oblique asymptote', bend: 'Inflection point',
+    note: (a, b) => `Only x from ${a} to ${b} (the visible range), since f′ = 0 has endless solutions.`,
+    working: 'Working it out…', installing: 'First use: installing sympy, this takes a minute…',
+    e_const: 'A constant function neither rises nor falls.', e_solve: 'Can’t solve f′ = 0 exactly for this function.',
+    e_domain: 'Can’t find where this function is defined.', e_timeout: 'Too hard to work out exactly. Try a simpler formula.',
+    e_bad: 'Can’t read this formula.', e_install: 'Couldn’t install sympy (the first time needs the internet).',
+    e_net: 'Can’t reach Grapher. Is it still running?',
+    e_nopython: 'Variation tables need Python 3. Install it from python.org (tick “Add to PATH”), then try again.',
+    groups: ['Graphs', 'Fractals'],
+    helpList: [
+      '<b>y = 2x + 1</b>: a function. <b>2x</b>, <b>ax</b> and <b>x(x+1)</b> all multiply; <b>ax²</b> is a·x².',
+      '<b>x^2 + y^2 = 25</b>: any equation in x and y, like <b>(x − 1)² + (y + 2)² = 9</b>. ², ³, ⁻¹ and √ work too.',
+      '<b>y &lt; x^2</b>: shade a region. <b>(2, 1)</b>: a point.',
+      '<b>r = 2 + cos(3θ)</b>: polar. <b>(cos(t), sin(t))</b>: parametric.',
+      'Other letters like a, b, k become sliders. ▶ animates them. <b>f(x) = …</b> defines a function.',
+      '<b>z -&gt; z^2 + c</b>: a fractal, computed with as many digits as the zoom needs.',
+      'Click <b>Table</b> next to a y = f(x) formula for its variation table, asymptotes and inflection points, exactly.',
+      'Functions: sin cos tan sec csc cot asin acos atan sinh cosh tanh exp ln, log (base 10), log2 sqrt cbrt abs sign floor ceil round min max mod atan2 hypot. Constants: pi e tau phi.',
+      'Drag to move, scroll to zoom, double-click to reset. On a phone, pinch to zoom.',
+      'Enter adds a formula below; Backspace on an empty line deletes it.',
+    ],
+  },
+  vi: {
+    title: 'Đồ thị', add: '+ Thêm công thức', placeholder: 'Nhập công thức…', examples: 'Ví dụ…', view: 'Khung nhìn', to: 'đến',
+    reset: 'Đặt lại khung nhìn', options: 'Tùy chọn',
+    equalNote: 'Khi bật trục đều, khoảng còn lại tự điều chỉnh theo khung hình.',
+    optEqual: 'Trục đều, để đường tròn trông tròn', optPts: 'Hiện nghiệm, cực trị và giao điểm', optDer: 'Hiện đạo hàm f′(x) bằng nét chấm',
+    help: 'Cách nhập công thức', zoomIn: 'Phóng to', zoomOut: 'Thu nhỏ', png: 'Lưu ảnh PNG',
+    bbtTitle: 'Bảng biến thiên', bbtBtn: 'BBT', bbtOpen: 'Xem bảng biến thiên',
+    show: 'Ẩn / hiện', del: 'Xóa', auto: 'tự động', addSliders: () => '+ thêm thanh trượt', steps: 'số bước',
+    rainbow: 'cầu vồng', rowColour: 'màu dòng', animate: 'Chạy', unreachable: 'Không kết nối được bộ máy Rust', replace: 'Thay các công thức hiện tại bằng ví dụ này?',
+    root: 'giao Ox', max: 'cực đại', min: 'cực tiểu', max0: 'cực đại, tiếp xúc Ox', min0: 'cực tiểu, tiếp xúc Ox',
+    yint: 'giao Oy', cross: 'giao điểm', slope: 'hệ số góc', digits: d => `tính với ${d} chữ số`,
+    v: 'Tiệm cận đứng', h: 'Tiệm cận ngang', o: 'Tiệm cận xiên', bend: 'Điểm uốn',
+    note: (a, b) => `Chỉ xét x từ ${a} đến ${b} (khoảng đang vẽ), vì f′ = 0 có vô số nghiệm.`,
+    working: 'Đang tính…', installing: 'Lần đầu: đang cài sympy, mất khoảng một phút…',
+    e_const: 'Đây là hàm hằng nên không đồng biến cũng không nghịch biến.', e_solve: 'Không giải chính xác được f′ = 0 cho hàm này.',
+    e_domain: 'Không tìm được tập xác định của hàm này.', e_timeout: 'Hàm này quá phức tạp để tính chính xác. Hãy thử công thức đơn giản hơn.',
+    e_bad: 'Không đọc được công thức này.', e_install: 'Không cài được sympy (lần đầu cần mạng).',
+    e_net: 'Không kết nối được Grapher. Ứng dụng còn chạy không?',
+    e_nopython: 'Bảng biến thiên cần Python 3. Hãy cài từ python.org (đánh dấu “Add to PATH”) rồi thử lại.',
+    groups: ['Đồ thị', 'Fractal'],
+    helpList: [
+      '<b>y = 2x + 1</b>: đồ thị hàm số. <b>2x</b>, <b>ax</b> và <b>x(x+1)</b> đều là phép nhân; <b>ax²</b> là a·x².',
+      '<b>x^2 + y^2 = 25</b>: phương trình bất kỳ theo x và y, như <b>(x − 1)² + (y + 2)² = 9</b>. Gõ được cả ², ³, ⁻¹ và √.',
+      '<b>y &lt; x^2</b>: tô miền. <b>(2, 1)</b>: một điểm.',
+      '<b>r = 2 + cos(3θ)</b>: tọa độ cực. <b>(cos(t), sin(t))</b>: đường tham số.',
+      'Các chữ cái khác như a, b, k sẽ thành thanh trượt. Bấm ▶ để chạy. <b>f(x) = …</b> định nghĩa hàm.',
+      '<b>z -&gt; z^2 + c</b>: fractal, tính với số chữ số đủ cho mức phóng to.',
+      'Bấm <b>BBT</b> cạnh công thức y = f(x) để xem bảng biến thiên, tiệm cận và điểm uốn, với giá trị chính xác.',
+      'Hàm: sin cos tan sec csc cot asin acos atan sinh cosh tanh exp ln, log (cơ số 10), log2 sqrt cbrt abs sign floor ceil round min max mod atan2 hypot. Hằng số: pi e tau phi.',
+      'Kéo để di chuyển, cuộn chuột để phóng to/thu nhỏ, nhấp đúp để đặt lại. Trên điện thoại: chụm hai ngón để thu phóng.',
+      'Enter để thêm công thức bên dưới. Backspace ở dòng trống để xóa dòng đó.',
+    ],
+  },
+};
+// the engine's messages are English; these turn them into Vietnamese
+const VI_ERRORS = [
+  [/^unknown: (.*)$/, 'chưa biết: $1'], [/^can’t read this yet$/, 'chưa đọc được công thức này'],
+  [/^(.*) needs brackets, like (.*)$/, '$1 cần dấu ngoặc, như $2'], [/^add “= …” to make it an equation$/, 'thêm “= …” để thành phương trình'],
+  [/^a point needs 2 coordinates$/, 'điểm cần 2 tọa độ'], [/^this formula is too long$/, 'công thức quá dài'],
+  [/^can’t read “(.*)”$/, 'không đọc được “$1”'],
+  [/^(.*) is built in, pick another name$/, '$1 là tên có sẵn, hãy chọn tên khác'], [/^(.*) can’t be used here$/, 'không dùng được $1 ở đây'],
+  [/^unknown function (.*)$/, 'không có hàm $1'], [/^(.*) takes (\d+) arguments?$/, '$1 cần $2 đối số'],
+  [/^(.*) takes at most 255 arguments$/, '$1 nhận tối đa 255 đối số'], [/^can’t mix = or -> with other signs$/, 'không dùng = hoặc -> chung với dấu khác'],
+  [/^can’t use \(…, …\) here$/, 'không dùng (…, …) ở đây'], [/^(.*) can’t be the moving point, try z$/, '$1 không làm điểm chạy được, thử z'],
+  [/^≠ isn’t supported$/, 'chưa hỗ trợ ≠'], [/^⁻ needs a superscript number after it, like x⁻¹$/, '⁻ cần số mũ phía sau, như x⁻¹'],
+  [/^only for y = f\(x\)$/, 'chỉ dùng cho y = f(x)'], [/^round can’t be worked out exactly$/, 'không tính chính xác được với round'],
+  [/^(.*) and (.*) must be two new names \(not x, y or built-ins\)$/, '$1 và $2 phải là hai tên mới (không phải x, y hay tên có sẵn)'],
+  [/^% doesn’t work on complex numbers$/, '% không dùng được với số phức'],
+  [/^(.*) only works on real numbers; complex ones: (.*)$/, '$1 chỉ dùng cho số thực; với số phức: $2'],
+];
+let lang = localStorage.getItem('grapher.lang') || (navigator.language?.startsWith('vi') ? 'vi' : 'en');
+const T = k => TEXT[lang][k] ?? TEXT.en[k];
+const engineText = s => lang === 'vi' ? VI_ERRORS.reduce((m, [re, to]) => re.test(m) ? m.replace(re, to) : m, s) : s;
+
+const PALETTE = ['#5b3cc4', '#d0453b', '#1f7a4d', '#1f6fb2', '#b8730a', '#b03a8a', '#0f8a8a', '#6b5a2e'];
+const OLD_PALETTE = ['#ff6b8b', '#5cb8ff', '#5ee39a', '#ffd166', '#b49bff', '#ff9f5a', '#3ee0d0', '#f78fd8']; // the dark theme's
+const BG = '#fbfcfe', INK = '#1d2440', MUTED = '#5f6886';
+const DEFAULTS = ['y = a sin(bx)', 'a = 2', 'b = 1', 'x^2 + y^2 = 9', 'y < x^2/4 - 3'];
+const TAU = 6.283185307179586;
+const EXAMPLES = [ // [group, [[en, vi, rows, extra], …]]; extra: t range, options, open table
+  [0, [
+    ['Sine wave with sliders', 'Sóng sin có thanh trượt', ['y = a sin(bx + c)', 'a = 3', 'b = 1', 'c = 0']],
+    ['Family of parabolas', 'Họ parabol', ['y = ax^2 + bx + c', 'a = 0.5', 'b = 0', 'c = -3']],
+    ['Cubic and its table', 'Hàm bậc ba và BBT', ['y = x^3 - 3x'], {table: 0, pts: true}],
+    ['Rational function, asymptotes', 'Hàm phân thức, tiệm cận', ['y = (x^2 + 1)/(x - 1)'], {table: 0}],
+    ['Circle', 'Đường tròn', ['(x - 1)² + (y + 2)² = 9']],
+    ['Line (intercepts)', 'Đường thẳng (đoạn chắn)', ['x/4 + y/3 = 1']],
+    ['Line meets circle', 'Đường thẳng cắt đường tròn', ['x^2 + y^2 = 25', 'y = mx + k', 'm = 0.5', 'k = 1']],
+    ['Two graphs crossing', 'Giao điểm hai đồ thị', ['y = x^2/4 - 3', 'y = 2sin(x)'], {pts: true}],
+    ['A function’s derivative', 'Đạo hàm của hàm số', ['y = x^3/10 - 2x'], {der: true, pts: true}],
+    ['tan and its asymptotes', 'tan và các tiệm cận', ['y = tan(x)']],
+    ['Heart', 'Trái tim', ['(x^2 + y^2 - 25)^3 = 5x^2 y^3']],
+    ['Rose (polar)', 'Hoa hồng (tọa độ cực)', ['r = 6cos(kθ)', 'k = 4'], {t: [0, TAU]}],
+    ['Spiral (polar)', 'Xoắn ốc (tọa độ cực)', ['r = θ/2'], {t: [0, 3 * TAU]}],
+    ['Lissajous (parametric)', 'Lissajous (tham số)', ['(6sin(at), 6sin(bt))', 'a = 3', 'b = 2'], {t: [0, TAU]}],
+    ['Shaded region', 'Tô miền', ['y > |x| - 2', 'y < 4 - x^2/2']],
+    ['Pattern', 'Hoa văn', ['sin(x^2 + y^2) = cos(xy)']],
+  ]],
+  [1, [
+    ['Mandelbrot set', 'Tập Mandelbrot', ['z -> z^2 + c']],
+    ['Julia set', 'Tập Julia', ['z -> z^2 - 0.8 + 0.156i']],
+    ['Burning ship', 'Con tàu cháy', ['(u, v) -> (u^2 - v^2 + x, 2|uv| - y)']],
+  ]],
+];
+const KEYS = [['x', 'x'], ['y', 'y'], ['^', '^'], ['²', '²'], ['√', '√('], ['π', 'π'], ['θ', 'θ'], ['(', '('], [')', ')'],
+  ['/', '/'], ['sin', 'sin('], ['cos', 'cos('], ['tan', 'tan('], ['ln', 'ln('], ['e', 'e^('], ['|x|', 'abs('], ['=', '=']];
+
+const $ = s => document.querySelector(s);
+const cv = $('#cv'), ctx = cv.getContext('2d'), list = $('#list');
+// what the Rust engine sends is painted into `layer` once; panning and zooming move that picture until the
+// next answer arrives, and hover only redraws on top of it
+const layer = document.createElement('canvas'), lctx = layer.getContext('2d');
+const scratch = document.createElement('canvas'), sctx = scratch.getContext('2d');
+let g = ctx; // the context the drawing helpers below write to
+const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+
+// ---------- exact decimals for the view centre ----------
+// {n, d} means n / 10^d with n a BigInt: past ~1e15 px per unit an f64 can't hold the centre any more
+const P10 = k => 10n ** BigInt(k);
+const rdiv = (n, m) => { const q = n / m, r = n - q * m; return 2n * (r < 0n ? -r : r) >= m ? q + (n < 0n ? -1n : 1n) : q; };
+const fdiv = (n, m) => { const q = n / m; return q * m > n ? q - 1n : q; }; // floor, m > 0
+const dfix = (a, d) => d >= a.d ? {n: a.n * P10(d - a.d), d} : {n: rdiv(a.n, P10(a.d - d)), d};
+const dof = (f, d) => { // an f64 as d decimal places
+  if (!f || !isFinite(f)) return {n: 0n, d};
+  const [m, e] = f.toExponential(16).split('e'), k = d + Number(e) - 16, n = BigInt(m.replace('.', ''));
+  return {n: k >= 0 ? n * P10(k) : rdiv(n, P10(-k)), d};
+};
+const places = () => Math.max(0, Math.ceil(Math.log10(Math.max(view.scale, view.yscale))) + 6); // a millionth of a pixel
+const dadd = (a, f) => { const d = places(), b = dfix(a, d); return {n: b.n + dof(f, d).n, d}; };
+const dsub = (a, b) => { const d = Math.max(a.d, b.d); return Number(`${dfix(a, d).n - dfix(b, d).n}e-${d}`); };
+const dstr = a => {
+  const neg = a.n < 0n, s = (neg ? -a.n : a.n).toString().padStart(a.d + 1, '0');
+  return (neg ? '-' : '') + (a.d ? s.slice(0, -a.d) + '.' + s.slice(-a.d) : s);
+};
+const dnum = a => Number(dstr(a));
+const D0 = {n: 0n, d: 0};
+// typed text ("-2.5", "1e-3") as an exact decimal, or null
+const dparse = s => {
+  const m = /^\s*([+-]?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?\s*$/i.exec(s.replace('−', '-'));
+  if (!m || !(m[2] || m[3])) return null;
+  const frac = m[3] || '', e = +(m[4] || 0), n = BigInt((m[1] === '-' ? '-' : '') + (m[2] || '0') + frac);
+  const d = frac.length - e;
+  return d >= 0 ? {n, d} : {n: n * P10(-d), d: 0};
+};
+const dmid = (a, b) => { const d = Math.max(a.d, b.d); return {n: (dfix(a, d).n + dfix(b, d).n) * 5n, d: d + 1}; };
+// trailing zeros off, and no "-0"
+const tidy = s => { s = s.includes('.') ? s.replace(/\.?0+$/, '') : s; return s === '-0' ? '0' : s; };
+
+let W = 0, H = 0, DPR = 1, view = {cx: D0, cy: D0, scale: 60, yscale: 60}, mouse = null, drag = null, dirty = true, homed = false;
+let want = true, inflight = 0, seq = 0, shown = null, lastChange = 0, lastMs = 0;
+const PAGE = Math.random().toString(36).slice(2); // lets the engine drop our older requests when a newer one comes
+
+// ---------- saved state ----------
+const OPT_DEFAULTS = {equal: true, pts: true, der: false, tmin: '', tmax: ''};
+let opts = {...OPT_DEFAULTS};
+try { Object.assign(opts, JSON.parse(localStorage.getItem('grapher.opts')) || {}); } catch {}
+const saveOpts = () => localStorage.setItem('grapher.opts', JSON.stringify(opts));
+
+let rows = [];
+let saved = null;
+try { saved = JSON.parse(localStorage.getItem('grapher.rows')); } catch {}
+const freeColor = () => PALETTE.find(c => !rows.some(r => r.color === c)) || PALETTE[rows.length % PALETTE.length];
+for (const r of Array.isArray(saved) ? saved.filter(r => typeof r?.text === 'string') : DEFAULTS.map(text => ({text}))) {
+  const old = OLD_PALETTE.indexOf(r.color);
+  rows.push({text: r.text, hidden: !!r.hidden, min: r.min, max: r.max, palette: r.palette, steps: r.steps,
+    color: old >= 0 ? PALETTE[old] : r.color || freeColor()});
+}
+let loadedTexts = rows.map(r => r.text).join('\n'); // replacing these with an example needs no confirmation
+
+const save = () => localStorage.setItem('grapher.rows',
+  JSON.stringify(rows.map(({text, color, hidden, min, max, palette, steps}) => ({text, color, hidden, min, max, palette, steps}))));
+const draw = () => { want = dirty = true; lastChange = performance.now(); }; // the engine must redo the picture
+const overlay = () => { dirty = true; }; // only the hover or the grid changed
+const newRow = (text = '') => ({text, color: freeColor()});
+
+// ---------- formula list ----------
+function buildList(focus, caret = 1e9) {
+  if (!rows.length || rows.at(-1).text.trim()) rows.push(newRow());
+  list.replaceChildren(...rows.map((r, i) => {
+    const row = el('div', {className: 'row' + (r.hidden ? ' off' : '')});
+    row.style.setProperty('--c', r.color);
+    const dot = el('button', {className: 'dot', type: 'button', title: T('show')});
+    const inp = el('input', {className: 'expr', spellcheck: false, autocomplete: 'off', value: r.text});
+    inp.setAttribute('aria-label', `${i + 1}`);
+    const tag = el('span', {className: 'tag'});
+    const del = el('button', {className: 'del', type: 'button', textContent: '×', title: T('del')});
+    if (i === rows.length - 1) inp.placeholder = T('placeholder');
+    inp.oninput = () => {
+      r.text = inp.value;
+      if (i === rows.length - 1 && r.text.trim()) buildList(i, inp.selectionStart);
+      changed();
+    };
+    inp.onkeydown = e => keys(e, i, inp);
+    dot.onclick = () => { r.hidden = !r.hidden; row.classList.toggle('off', r.hidden); save(); draw(); };
+    del.onclick = () => { rows.splice(i, 1); if (table?.row === r) setTable(null); buildList(); changed(); };
+    row.append(dot, inp, tag, del, el('div', {className: 'extra'}));
+    r.el = row;
+    return row;
+  }));
+  updateExtras();
+  if (focus != null) {
+    const inp = rows[Math.min(focus, rows.length - 1)].el.querySelector('.expr');
+    inp.focus();
+    inp.setSelectionRange(caret, caret);
+  }
+}
+
+function keys(e, i, inp) {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (!rows[i + 1] || rows[i + 1].text.trim()) rows.splice(i + 1, 0, newRow());
+    buildList(i + 1);
+  } else if (e.key === 'ArrowDown' && rows[i + 1]) {
+    e.preventDefault(); buildList(i + 1);
+  } else if (e.key === 'ArrowUp' && i > 0) {
+    e.preventDefault(); buildList(i - 1);
+  } else if (e.key === 'Backspace' && !inp.value && i > 0) {
+    e.preventDefault(); rows.splice(i, 1); buildList(i - 1); changed();
+  }
+}
+
+function addSliders(i, names) {
+  names.forEach((n, k) => rows.splice(i + 1 + k, 0, newRow(`${n} = 1`)));
+  buildList(); changed();
+}
+
+function changed() { save(); draw(); }
+
+function fmt(v) {
+  if (typeof v !== 'number' || isNaN(v)) return 'undefined';
+  if (!isFinite(v)) return v > 0 ? '∞' : '−∞';
+  if (Math.abs(v) >= 1e7 || (v !== 0 && Math.abs(v) < 1e-5)) return v.toExponential(4);
+  return String(+v.toFixed(6));
+}
+
+// as many decimals as one pixel is worth at the current zoom (v: exact decimal), `s` pixels per unit
+const fmtView = (v, s = view.scale) => dstr(dfix(v, Math.max(0, Math.ceil(Math.log10(s)) + 1)));
+// a key point: a thousandth of a pixel, trailing zeros off (2.0000001 shows as 2)
+const fmtPt = (v, s) => tidy(dstr(dfix(v, Math.max(0, Math.ceil(Math.log10(s)) + 3))));
+const canTable = it => it && (it.kind === 'fx' || (it.kind === 'func' && it.hover));
+
+function updateExtras() {
+  rows.forEach((r, i) => {
+    if (!r.el) return; // not built yet
+    const it = r.item, ex = r.el.querySelector('.extra'), tag = r.el.querySelector('.tag');
+    const tkey = canTable(it) && r.text.trim() ? `${lang}${table?.row === r}` : '';
+    if (tag.dataset.key !== tkey) {
+      tag.dataset.key = tkey;
+      tag.replaceChildren();
+      if (tkey) {
+        const b = el('button', {type: 'button', textContent: T('bbtBtn'), title: T('bbtOpen')});
+        b.setAttribute('aria-pressed', table?.row === r);
+        b.onclick = () => setTable(table?.row === r ? null : r);
+        tag.append(b);
+      }
+    }
+    const key = r.text.trim() && it ? JSON.stringify([lang, it.kind, it.err, it.value, it.missing, it.name, it.steps]) : '';
+    if (ex.dataset.key === key) return; // unchanged: keep the DOM (and any button under the mouse)
+    ex.dataset.key = key;
+    if (key && it.kind === 'slider') return sliderUI(r, it, ex);
+    if (key && it.kind === 'fractal') return fractalUI(r, it, ex);
+    if (!key || it.kind === 'empty') return ex.replaceChildren();
+    if (it.err) {
+      const m = el('div', {className: 'msg err', textContent: engineText(it.err)});
+      if (it.missing?.length) {
+        const b = el('button', {className: 'addsl', type: 'button', textContent: `${T('addSliders')(it.missing.length)}: ${it.missing.join(', ')}`});
+        b.onclick = () => addSliders(i, it.missing);
+        m.append(b);
+      }
+      ex.replaceChildren(m);
+    } else if (it.kind === 'value') {
+      ex.replaceChildren(el('div', {className: 'msg val', textContent: `= ${fmt(it.value ?? NaN)}`}));
+    } else ex.replaceChildren();
+  });
+}
+
+const sliderStep = r => 10 ** Math.floor(Math.log10((r.max - r.min) / 1000));
+
+function sliderUI(r, it, ex) {
+  r.min = Math.min(r.min ?? -10, it.value);
+  r.max = Math.max(r.max ?? 10, it.value);
+  if (!ex.querySelector('.sl')) {
+    ex.innerHTML = `<div class="sl"><button class="play" type="button" title="${esc(T('animate'))}">▶</button><input type="number" aria-label="min">` +
+      '<input type="range" aria-label="value"><input type="number" aria-label="max"></div>';
+    const [play, mn, rg, mx] = ex.querySelectorAll('button, input');
+    rg.oninput = () => setSlider(r, +rg.value);
+    mn.onchange = () => { if (+mn.value < r.max) r.min = +mn.value; sliderUI(r, r.item, ex); save(); };
+    mx.onchange = () => { if (+mx.value > r.min) r.max = +mx.value; sliderUI(r, r.item, ex); save(); };
+    play.onclick = () => { r.playing = !r.playing; r.pv = r.item.value; sliderUI(r, r.item, ex); };
+  }
+  const [play, mn, rg, mx] = ex.querySelectorAll('button, input');
+  if (document.activeElement !== mn) mn.value = r.min;
+  if (document.activeElement !== mx) mx.value = r.max;
+  Object.assign(rg, {min: r.min, max: r.max, step: sliderStep(r)});
+  if (document.activeElement !== rg) rg.value = it.value;
+  play.textContent = r.playing ? '❚❚' : '▶';
+  play.setAttribute('aria-pressed', !!r.playing);
+}
+
+// colours are picked here (no engine trip); the step count goes to the engine with the row
+function fractalUI(r, it, ex) {
+  if (!ex.querySelector('.fr')) {
+    ex.innerHTML = `<div class="fr"><select aria-label="palette"><option value="rainbow">${esc(T('rainbow'))}</option>` +
+      `<option value="row">${esc(T('rowColour'))}</option></select><label>${esc(T('steps'))} <input type="number" min="10" max="50000" step="50"></label></div>`;
+    const [sel, inp] = ex.querySelectorAll('select, input');
+    sel.onchange = () => { r.palette = sel.value; save(); if (shown) paintLayer(); overlay(); };
+    inp.onchange = () => {
+      r.steps = inp.value === '' ? undefined : clamp(Math.round(+inp.value), 10, 50000);
+      inp.value = r.steps ?? ''; save(); draw();
+    };
+  }
+  const [sel, inp] = ex.querySelectorAll('select, input');
+  sel.value = r.palette || 'rainbow';
+  inp.placeholder = `${T('auto')} (${it.steps})`;
+  if (document.activeElement !== inp) inp.value = r.steps ?? '';
+}
+
+// the row text is the slider's value: the engine reads it from there
+function setSlider(r, v) {
+  const step = sliderStep(r), val = +(Math.round(v / step) * step).toFixed(Math.max(0, Math.round(-Math.log10(step))));
+  r.text = `${r.item.name} = ${val}`;
+  r.el.querySelector('.expr').value = r.text;
+  const rg = r.el.querySelector('input[type=range]');
+  if (rg && document.activeElement !== rg) rg.value = val;
+  if (!r.playing) save(); // not 60 localStorage writes a second while animating
+  draw();
+}
+
+// ---------- Rust engine round trip ----------
+const rowLines = snap => snap.map(r => (r.hidden ? 'h' : 'v') + r.text.replace(/[\r\n\t]/g, ' ') + (r.steps ? '\t' + r.steps : '')).join('\n');
+const tRange = () => { const a = parseFloat(opts.tmin), b = parseFloat(opts.tmax); return isFinite(a) && isFinite(b) && a < b ? ` t=${a},${b}` : ''; };
+
+// request: "cx cy xscale yscale width height res page [options]" then one line per row; answer: JSON + binary
+// parts (format in engine/src/draw.rs). res 1 = full quality, 2-8 = coarse preview while a slow view moves.
+async function pump(res) {
+  const my = ++seq;
+  inflight = performance.now(); want = false;
+  const w = Math.max(1, W), h = Math.max(1, H);
+  const v = {cx: view.cx, cy: view.cy, scale: view.scale, yscale: view.yscale, w: W, h: H, res}, snap = rows.slice();
+  const flags = (opts.pts ? ' pts' : '') + (opts.der ? ' der' : '') + tRange();
+  const body = `${dstr(v.cx)} ${dstr(v.cy)} ${v.scale} ${v.yscale} ${w} ${h} ${res} ${PAGE}${flags}\n` + rowLines(snap);
+  const t0 = performance.now();
+  let buf;
+  try {
+    const r = await fetch('/api/render', {method: 'POST', body});
+    if (my !== seq) return; // a newer request replaced this one (the engine stopped working on it)
+    if (!r.ok) throw new Error(await r.text());
+    buf = await r.arrayBuffer();
+  } catch (e) {
+    if (my !== seq) return;
+    $('#status').textContent = T('unreachable');
+    console.error(e);
+    inflight = 0; setTimeout(draw, 1000);
+    return;
+  }
+  if (my !== seq) return;
+  $('#status').textContent = '';
+  if (res === 1) lastMs = performance.now() - t0;
+  const n = new DataView(buf).getUint32(0, true), base = (4 + n + 3) & ~3;
+  const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
+  meta.items.forEach((it, i) => {
+    for (const p of it.parts) p.data = p.t === 'img' ? new Uint8Array(buf, base + p.o, p.w * p.h) : new Float32Array(buf, base + p.o, p.n);
+    snap[i].item = it;
+  });
+  shown = {...v, digits: meta.digits, gpu: meta.items.some(it => it.gpu), cross: meta.cross || [], rows: snap.slice(0, meta.items.length)};
+  paintLayer();
+  updateExtras();
+  inflight = 0; dirty = true;
+}
+
+function paintLayer() {
+  g = lctx;
+  g.clearRect(0, 0, W, H);
+  g.lineJoin = g.lineCap = 'round';
+  for (const pass of [0, 1]) for (const r of shown.rows) {
+    const it = r.item;
+    if (r.hidden || !it.parts.length || (it.kind === 'region' || it.kind === 'fractal') !== (pass === 0)) continue;
+    g.strokeStyle = r.color;
+    for (const p of it.parts) {
+      const faint = it.strict && !p.fill; // the edge of a < or > region is not part of it
+      g.globalAlpha = p.d ? .85 : faint && p.t !== 'img' ? .55 : 1;
+      g.lineWidth = p.d ? 2 : faint ? 1.6 : 2.5;
+      g.setLineDash(p.d ? [1.5, 5] : []); // f′ is dotted
+      p.t === 'img' ? blit(p, it.kind === 'fractal' ? fractalLut(r) : ramp(r.color)) : stroke(p);
+    }
+  }
+  g.globalAlpha = 1; g.setLineDash([]);
+  g = ctx;
+}
+
+function stroke(p) {
+  const d = p.data;
+  g.beginPath();
+  if (p.t === 'seg') for (let k = 0; k + 3 < d.length; k += 4) { g.moveTo(d[k], d[k + 1]); g.lineTo(d[k + 2], d[k + 3]); }
+  else for (let k = 0, pen = false; k + 1 < d.length; k += 2) {
+    if (d[k] !== d[k]) { pen = false; continue; } // NaN: the engine lifted the pen (gap or asymptote)
+    pen ? g.lineTo(d[k], d[k + 1]) : g.moveTo(d[k], d[k + 1]);
+    pen = true;
+  }
+  g.stroke();
+}
+
+const abgr = color => parseInt(color.slice(5, 7) + color.slice(3, 5) + color.slice(1, 3), 16); // ImageData is little-endian
+// pixel value k -> colour: the row colour at opacity k (busy curves, shaded regions)
+const ramp = color => Uint32Array.from({length: 256}, (_, k) => (k << 24 | abgr(color)) >>> 0);
+
+// fractal pixels arrive as t² in 0..254 (t = how long the point stayed, log-scaled to 0..1), 255 = never escapes
+function fractalLut(r) {
+  if (r.palette === 'row') {
+    const lut = ramp(r.color);
+    lut[255] = (110 << 24 | abgr(r.color)) >>> 0; // the set: a calm half tone under its brighter edge
+    return lut;
+  }
+  const lut = new Uint32Array(256), wave = (h, k) => Math.round(255 * (.5 + .5 * Math.cos(2 * Math.PI * (h - k / 3))));
+  for (let k = 1; k < 255; k++) {
+    const t = Math.sqrt(k / 254), h = 3 * t; // three trips round the colour wheel from far away to the edge
+    lut[k] = (Math.round(255 * t ** 1.2) << 24 | wave(h, 2) << 16 | wave(h, 1) << 8 | wave(h, 0)) >>> 0;
+  }
+  lut[255] = (255 << 24 | abgr(INK)) >>> 0; // the set itself in ink, on the white page
+  return lut;
+}
+
+function blit(p, lut) {
+  const img = new ImageData(p.w, p.h), px = new Uint32Array(img.data.buffer);
+  for (let k = 0; k < px.length; k++) if (p.data[k]) px[k] = lut[p.data[k]];
+  if (scratch.width !== p.w || scratch.height !== p.h) { scratch.width = p.w; scratch.height = p.h; }
+  sctx.putImageData(img, 0, 0);
+  g.drawImage(scratch, 0, 0, p.w * p.p, p.h * p.p);
+}
+
+// ---------- view math ----------
+// screen to math as exact decimals; math to screen goes through the difference to the centre, which an f64 holds
+const DX = px => dadd(view.cx, (px - W / 2) / view.scale);
+const DY = py => dadd(view.cy, -(py - H / 2) / view.yscale);
+const lineX = v => W / 2 + dsub(v, view.cx) * view.scale;
+const lineY = v => H / 2 - dsub(v, view.cy) * view.yscale;
+const decStep = (lead, p) => p >= 0 ? {n: BigInt(lead) * P10(p), d: 0} : {n: BigInt(lead), d: -p}; // lead·10^p
+const times = (step, k) => ({n: step.n * k, d: step.d});
+
+// grid lines sit at k·step: the first and last k on screen around centre c, half the screen being `half` units
+function gridKs(step, c, half) {
+  const lo = dadd(c, -half), hi = dadd(c, half), d = Math.max(lo.d, step.d), s = dfix(step, d).n;
+  return [-fdiv(-dfix(lo, d).n, s), fdiv(dfix(hi, d).n, s)];
+}
+
+// the grid step for `scale` px per unit: 1, 2 or 5 times a power of ten, about 90 px apart
+function steps(scale) {
+  const raw = 90 / scale;
+  let p = Math.floor(Math.log10(raw)), lead = [1, 2, 5, 10].find(k => k * 10 ** p >= raw);
+  if (lead === 10) { lead = 1; p++; }
+  return {p, major: decStep(lead, p), minor: decStep({1: 2, 2: 5, 5: 10}[lead], p - 1)}; // a fifth (a quarter for 2s)
+}
+
+function gridLines(sx, sy, color) {
+  g.beginPath();
+  const [k0, k1] = gridKs(sx, view.cx, W / 2 / view.scale), [j0, j1] = gridKs(sy, view.cy, H / 2 / view.yscale);
+  for (let k = k0; k <= k1; k++) { const p = Math.round(lineX(times(sx, k))) + .5; g.moveTo(p, 0); g.lineTo(p, H); }
+  for (let j = j0; j <= j1; j++) { const p = Math.round(lineY(times(sy, j))) + .5; g.moveTo(0, p); g.lineTo(W, p); }
+  g.strokeStyle = color; g.lineWidth = 1; g.stroke();
+}
+
+function haloText(t, x, y) {
+  g.lineWidth = 4; g.strokeStyle = BG; g.strokeText(t, x, y); g.fillText(t, x, y);
+}
+
+function grid() {
+  const X = steps(view.scale), Y = steps(view.yscale);
+  gridLines(X.minor, Y.minor, 'rgba(29,36,64,0.045)');
+  gridLines(X.major, Y.major, 'rgba(29,36,64,0.11)');
+  const ax = lineX(D0), ay = lineY(D0);
+  g.beginPath(); g.moveTo(ax, 0); g.lineTo(ax, H); g.moveTo(0, ay); g.lineTo(W, ay);
+  g.strokeStyle = '#8d96b2'; g.lineWidth = 1.3; g.stroke();
+  // enough digits to tell neighbouring lines apart, even zoomed in deep (-1.2533141373 vs -1.2533141374)
+  const label = (v, p) => {
+    const x = dnum(v), a = Math.abs(x), sig = Math.floor(Math.log10(a)) - p;
+    if ((a >= 1e6 || a < 1e-4) && sig <= 15) return x.toExponential(clamp(sig, 1, 16));
+    const s = dstr(dfix(v, Math.max(0, -p)));
+    return s.length > 18 ? '…' + s.slice(-12) : s; // very deep: every line starts the same, the end tells them apart
+  };
+  g.font = '11px ui-monospace, Menlo, monospace'; g.fillStyle = MUTED;
+  const [k0, k1] = gridKs(X.major, view.cx, W / 2 / view.scale);
+  const wide = Math.max(g.measureText(label(times(X.major, k0), X.p)).width, g.measureText(label(times(X.major, k1), X.p)).width);
+  const every = BigInt(Math.max(1, Math.ceil((wide + 16) / (dnum(X.major) * view.scale)))); // long labels: every n-th line
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  const ly = clamp(ay + 6, 6, H - 18);
+  for (let k = k0; k <= k1; k++) if (k && k % every === 0n) haloText(label(times(X.major, k), X.p), lineX(times(X.major, k)), ly);
+  const [j0, j1] = gridKs(Y.major, view.cy, H / 2 / view.yscale);
+  const tall = Math.max(g.measureText(label(times(Y.major, j0), Y.p)).width, g.measureText(label(times(Y.major, j1), Y.p)).width);
+  g.textAlign = 'right'; g.textBaseline = 'middle';
+  const lx = clamp(ax - 7, tall + 8, W - 7);
+  for (let j = j0; j <= j1; j++) if (j) haloText(label(times(Y.major, j), Y.p), lx, lineY(times(Y.major, j)));
+  if (ax > 0 && ax < W && ay > 0 && ay < H) { g.textBaseline = 'top'; haloText('0', ax - 7, ay + 6); }
+}
+
+function pill(t, x, y, color) {
+  g.font = '12px ui-monospace, Menlo, monospace';
+  const w = g.measureText(t).width + 14;
+  x = clamp(x, 4, W - w - 4); y = clamp(y, 4, H - 26);
+  g.fillStyle = '#ffffffee'; g.strokeStyle = color; g.lineWidth = 1.2;
+  g.beginPath(); g.roundRect(x, y, w, 22, 6); g.fill(); g.stroke();
+  g.fillStyle = INK; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(t, x + 7, y + 11);
+}
+
+function dot(x, y, color, r = 5.5) {
+  g.beginPath(); g.arc(x, y, r, 0, 7);
+  g.fillStyle = color; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
+}
+
+function compose() {
+  g = ctx;
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  g.fillStyle = BG; g.fillRect(0, 0, W, H);
+  grid();
+  let marks = [];
+  if (shown && shown.w === W && shown.h === H) {
+    // put the last picture where the current view says it belongs (instant pan/zoom while waiting)
+    const kx = view.scale / shown.scale, ky = view.yscale / shown.yscale;
+    const tx = W / 2 * (1 - kx) + dsub(shown.cx, view.cx) * view.scale, ty = H / 2 * (1 - ky) - dsub(shown.cy, view.cy) * view.yscale;
+    g.setTransform(DPR * kx, 0, 0, DPR * ky, DPR * tx, DPR * ty);
+    g.drawImage(layer, 0, 0, W, H);
+    g.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const move = p => [p[0] * kx + tx, p[1] * ky + ty];
+    tableOverlay();
+    points(move);
+    marks = keyMarks(move);
+  }
+  hover(marks);
+  const extra = (shown?.digits ? `   · ${T('digits')(shown.digits)}` : '') + (shown?.gpu ? '   · GPU' : '');
+  $('#coord').textContent = mouse ? `x ${fmtView(DX(mouse.x))}   y ${fmtView(DY(mouse.y), view.yscale)}${extra}` : '';
+}
+
+// points come with their spot on the last answer's screen (worked out by the engine with all the digits)
+function points(move) {
+  for (const r of rows) {
+    const it = r.item;
+    if (r.hidden || it?.kind !== 'point' || it.sx == null || it.sy == null) continue;
+    const [x, y] = move([it.sx, it.sy]);
+    dot(x, y, r.color);
+    g.font = '12px ui-monospace, Menlo, monospace'; g.fillStyle = INK; g.textAlign = 'left'; g.textBaseline = 'bottom';
+    haloText(`(${fmt(it.x)}, ${fmt(it.y)})`, x + 9, y - 6);
+  }
+}
+
+// roots, highs, lows and crossings: [dx, dy, kind] from the answer's view centre, exact to the engine's digits
+function keyMarks(move) {
+  if (!opts.pts) return [];
+  const s = shown, out = [];
+  const add = (p, color) => {
+    const [x, y] = move([s.w / 2 + p[0] * s.scale, s.h / 2 - p[1] * s.yscale]);
+    if (x < -10 || y < -10 || x > W + 10 || y > H + 10) return;
+    out.push({x, y, color, kind: p[2], mx: dadd(s.cx, p[0]), my: dadd(s.cy, p[1])});
+  };
+  for (const r of s.rows) if (!r.hidden && r.item?.pts) for (const p of r.item.pts) add(p, r.color);
+  for (const p of s.cross) add(p, INK);
+  for (const m of out) {
+    g.beginPath(); g.arc(m.x, m.y, 4, 0, 7);
+    g.fillStyle = BG; g.fill(); g.lineWidth = 2; g.strokeStyle = m.color; g.stroke();
+  }
+  return out;
+}
+
+// the label under the cursor: a key point first, else the nearest spot on any curve
+function hover(marks) {
+  if (!mouse || drag || !shown || shown.cx !== view.cx || shown.cy !== view.cy || shown.scale !== view.scale || shown.yscale !== view.yscale) return;
+  const near = marks.map(m => ({m, d: Math.hypot(m.x - mouse.x, m.y - mouse.y)})).filter(o => o.d < 10).sort((a, b) => a.d - b.d)[0];
+  if (near) {
+    const m = near.m;
+    dot(m.x, m.y, m.color, 5);
+    return pill(`${T(m.kind)} (${fmtPt(m.mx, view.scale)}, ${fmtPt(m.my, view.yscale)})`, m.x + 12, m.y - 32, m.color);
+  }
+  let best = null;
+  for (const r of shown.rows) {
+    const it = r.item;
+    if (r.hidden || !it?.parts) continue;
+    for (const p of it.parts) {
+      if (p.t === 'img' || p.d) continue;
+      const d = p.data;
+      if (it.hover) { // y = f(x): snap by x, so the dot rides along the curve
+        let k = -1, dx = 1;
+        for (let j = 0; j + 1 < d.length; j += 2) { const e = Math.abs(d[j] - mouse.x); if (e < dx) { dx = e; k = j; } }
+        const dist = k < 0 ? Infinity : Math.abs(d[k + 1] - mouse.y);
+        if (dist < 14 && (!best || dist < best.dist)) best = {px: d[k], py: d[k + 1], dist, r};
+      } else {
+        let k = -1, bd = 196; // within 14 px
+        for (let j = 0; j + 1 < d.length; j += 2) { const e = (d[j] - mouse.x) ** 2 + (d[j + 1] - mouse.y) ** 2; if (e < bd) { bd = e; k = j; } }
+        if (k >= 0 && (!best || Math.sqrt(bd) < best.dist)) best = {px: d[k], py: d[k + 1], dist: Math.sqrt(bd), r};
+      }
+    }
+  }
+  if (!best) return;
+  dot(best.px, best.py, best.r.color);
+  let text = `(${fmtView(DX(best.px))}, ${fmtView(DY(best.py), view.yscale)})`;
+  const dp = best.r.item.hover && best.r.item.parts.find(p => p.d)?.data;
+  if (dp) { // f′ was sent too: its value at this x is the slope
+    let k = -1, dx = 1.5;
+    for (let j = 0; j + 1 < dp.length; j += 2) { const e = Math.abs(dp[j] - best.px); if (e < dx) { dx = e; k = j; } }
+    if (k >= 0 && dp[k + 1] === dp[k + 1]) text += `   ${T('slope')} ${fmt(+fmtView(DY(dp[k + 1]), view.yscale))}`;
+  }
+  pill(text, best.px + 12, best.py - 32, best.r.color);
+}
+
+function tick(t) {
+  const dt = Math.min(.05, (t - (tick.last || t)) / 1000);
+  tick.last = t;
+  for (const r of rows) {
+    if (!r.playing || r.item?.kind !== 'slider') continue;
+    r.dir ||= 1;
+    r.pv = (r.pv ?? r.item.value) + r.dir * (r.max - r.min) * dt / 5;
+    if (r.pv > r.max) { r.pv = r.max; r.dir = -1; }
+    if (r.pv < r.min) { r.pv = r.min; r.dir = 1; }
+    setSlider(r, r.pv);
+  }
+  // a slow scene gets a coarse preview while it moves, then sharpens in steps (8 -> 4 -> 2 -> 1 px) once it
+  // stops; a frame still computing after 150 ms is replaced by the newer view instead of waited for
+  const busy = t - lastChange < 150, floor = 1;
+  const coarse = lastMs > 30 ? clamp(Math.round(Math.sqrt(lastMs / 15)), 2, 8) : floor;
+  if (homed && (!inflight || (want && t - inflight > 150)) && (want || (shown?.res > floor && !busy)))
+    pump(want ? Math.max(coarse, floor) : Math.max(floor, Math.ceil(shown.res / 2)));
+  if (dirty && W) { dirty = false; compose(); syncView(); }
+  if (table && t - lastChange > 250) updateTable();
+  requestAnimationFrame(tick);
+}
+
+// ---------- canvas interaction ----------
+function zoomAt(px, py, k) {
+  const s0 = view.scale, y0 = view.yscale;
+  // the centre keeps as many digits as needed; the scale itself is an f64, which ends near 1e308
+  const k2 = clamp(s0 * k, 1e-6, 1e300) / s0;
+  view.scale = s0 * k2;
+  view.yscale = opts.equal ? view.scale : clamp(y0 * k2, 1e-6, 1e300);
+  view.cx = dadd(view.cx, (px - W / 2) * (1 / s0 - 1 / view.scale)); // keep the math point under the mouse in place
+  view.cy = dadd(view.cy, -(py - H / 2) * (1 / y0 - 1 / view.yscale));
+  draw();
+}
+
+function home() {
+  if (!W) return;
+  view = {cx: D0, cy: D0, scale: W / 20, yscale: W / 20}; // x from -10 to 10
+  if (!opts.equal) view.yscale = H / 14; // y from -7 to 7
+  homed = true;
+  draw();
+}
+
+new ResizeObserver(() => {
+  const b = cv.getBoundingClientRect();
+  DPR = devicePixelRatio || 1; W = b.width; H = b.height;
+  for (const c of [cv, layer]) { c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }
+  lctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (!homed && W) home();
+  shown = null;
+  draw();
+}).observe(cv);
+
+// one finger (or the mouse) pans; two fingers zoom around their midpoint and pan
+const touches = new Map();
+const pair = () => { const [a, b] = [...touches.values()]; return {d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2}; };
+cv.onpointerdown = e => {
+  const b = cv.getBoundingClientRect();
+  touches.set(e.pointerId, {x: e.clientX - b.left, y: e.clientY - b.top});
+  cv.setPointerCapture(e.pointerId);
+  if (touches.size === 2) { drag = null; cv.pinch = pair(); return; }
+  drag = {x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy};
+  cv.classList.add('drag');
+};
+cv.onpointermove = e => {
+  const b = cv.getBoundingClientRect();
+  mouse = {x: e.clientX - b.left, y: e.clientY - b.top};
+  if (touches.has(e.pointerId)) touches.set(e.pointerId, {...mouse});
+  if (touches.size === 2 && cv.pinch) {
+    const now = pair(), was = cv.pinch;
+    view.cx = dadd(view.cx, -(now.x - was.x) / view.scale);
+    view.cy = dadd(view.cy, (now.y - was.y) / view.yscale);
+    zoomAt(now.x, now.y, now.d / was.d);
+    cv.pinch = now;
+  } else if (drag) {
+    view.cx = dadd(drag.cx, -(e.clientX - drag.x) / view.scale);
+    view.cy = dadd(drag.cy, (e.clientY - drag.y) / view.yscale);
+    draw();
+  } else overlay();
+};
+cv.onpointerup = cv.onpointercancel = e => {
+  touches.delete(e.pointerId);
+  if (touches.size < 2) cv.pinch = null;
+  drag = null; cv.classList.remove('drag'); overlay();
+  if (e.pointerType !== 'mouse') mouse = null;
+};
+cv.onpointerleave = () => { if (!drag) { mouse = null; overlay(); } };
+cv.ondblclick = home;
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const b = cv.getBoundingClientRect();
+  zoomAt(e.clientX - b.left, e.clientY - b.top, Math.exp(-e.deltaY * (e.deltaMode ? 40 : 1) * .0015));
+}, {passive: false});
+$('#zin').onclick = () => zoomAt(W / 2, H / 2, 1.5);
+$('#zout').onclick = () => zoomAt(W / 2, H / 2, 1 / 1.5);
+$('#home').onclick = $('#reset').onclick = home;
+
+// ---------- view panel ----------
+const viewInputs = [...document.querySelectorAll('[data-view]')];
+function syncView() {
+  const vals = {tmin: opts.tmin, tmax: opts.tmax, ...W && {
+    xmin: fmtView(DX(0)), xmax: fmtView(DX(W)), ymin: fmtView(DY(H), view.yscale), ymax: fmtView(DY(0), view.yscale)}};
+  for (const inp of viewInputs) if (document.activeElement !== inp && vals[inp.dataset.view] != null) inp.value = vals[inp.dataset.view];
+}
+for (const inp of viewInputs) inp.onchange = () => {
+  const k = inp.dataset.view, v = inp.value.trim();
+  if (k === 'tmin' || k === 'tmax') { opts[k] = isFinite(parseFloat(v)) ? v : ''; saveOpts(); return draw(); }
+  // a typed range: the centre exactly in the middle, the scale from the width
+  const axis = k[0], other = viewInputs.find(i => i.dataset.view === axis + (k.endsWith('min') ? 'max' : 'min'));
+  const a = dparse(k.endsWith('min') ? v : other.value), b = dparse(k.endsWith('min') ? other.value : v);
+  const span = a && b ? dsub(b, a) : NaN;
+  if (!(span > 0)) return syncView();
+  if (axis === 'x') { view.cx = dmid(a, b); view.scale = W / span; if (opts.equal) view.yscale = view.scale; }
+  else { view.cy = dmid(a, b); view.yscale = H / span; if (opts.equal) view.scale = view.yscale; }
+  draw();
+};
+for (const inp of document.querySelectorAll('[data-opt]')) {
+  const k = inp.dataset.opt;
+  inp.type === 'checkbox' ? (inp.checked = !!opts[k]) : (inp.value = opts[k]);
+  inp.onchange = () => {
+    opts[k] = inp.type === 'checkbox' ? inp.checked : inp.value;
+    if (k === 'equal' && opts.equal) view.yscale = view.scale;
+    saveOpts(); draw();
+  };
+}
+
+// ---------- variation table (sympy, through the engine) ----------
+let table = null; // {row, key, busy, view, data}
+function setTable(r) {
+  table = r ? {row: r, key: ''} : null;
+  $('#bbt').hidden = !r;
+  for (const id of ['#bbt-f', '#bbt-df']) $(id).textContent = '';
+  $('#bbt-grid').replaceChildren(); $('#bbt-facts').hidden = $('#bbt-note').hidden = true;
+  updateExtras(); overlay();
+  if (r) updateTable();
+}
+async function updateTable() {
+  if (!table || table.busy) return;
+  const i = rows.indexOf(table.row);
+  if (i < 0 || !canTable(table.row.item)) return setTable(null);
+  const xr = [+fmtView(DX(0)), +fmtView(DX(W))];
+  const key = JSON.stringify([rowLines(rows), i, table.view && xr, lang]);
+  if (key === table.key) return;
+  const tb = table;
+  tb.key = key; tb.busy = true;
+  const grid = $('#bbt-grid'), note = $('#bbt-note');
+  grid.classList.add('busy');
+  const slow = setTimeout(() => { if (table === tb) { note.textContent = T('installing'); note.hidden = false; note.classList.remove('error'); } }, 2500);
+  try {
+    const res = await fetch('/api/table', {method: 'POST', body: `${i} ${xr[0]} ${xr[1]}\n` + rowLines(rows)});
+    const text = await res.text();
+    if (table !== tb) return;
+    if (!res.ok) throw new Error(engineText(text));
+    const t = JSON.parse(text);
+    if (t.error) throw new Error(T('e_' + t.error) || t.error);
+    tb.view = !!t.note; tb.data = t;
+    $('#bbt-f').textContent = `y = ${t.f}`;
+    $('#bbt-df').textContent = `y′ = ${t.df}`;
+    note.textContent = t.note ? T('note')(fmt(t.note.xmin), fmt(t.note.xmax)) : ''; note.hidden = !t.note; note.classList.remove('error');
+    drawTable(t.cols);
+    const facts = [...t.lines.map(l => [T(l.kind), l.text]), ...t.bends.map(b => [T('bend'), `I(${b.x}; ${b.y})`])];
+    $('#bbt-facts').replaceChildren(...facts.map(([name, math]) => el('span', {}, `${name} `, el('span', {className: 'fx', textContent: math}))));
+    $('#bbt-facts').hidden = !facts.length;
+  } catch (err) {
+    if (table !== tb) return;
+    tb.data = null;
+    $('#bbt-f').textContent = $('#bbt-df').textContent = '';
+    note.textContent = err instanceof TypeError ? T('e_net') : err.message;
+    note.hidden = false; note.classList.add('error');
+    grid.replaceChildren(); $('#bbt-facts').hidden = true;
+  } finally {
+    clearTimeout(slow);
+    tb.busy = false; grid.classList.remove('busy'); overlay();
+  }
+}
+// A value sits high where an arrow arrives going up or leaves going down, low for the opposite.
+const level = (seg, arriving) => !seg || seg.gap || seg.sign === '0' ? null : (seg.sign === '+') === arriving ? 'top' : 'bottom';
+function valueCell(c, before, after) {
+  const arrive = level(before, true), leave = level(after, false);
+  const v = (text, pos, side = '') => el('span', {className: `${pos} ${side}`, textContent: text});
+  if (c.hole) // f isn't defined here: the two one-sided limits go either side of the double bar
+    return el('div', {className: 'r3 bars'}, ...[c.left != null && v(c.left, arrive || 'middle', 'left'),
+      c.right != null && v(c.right, leave || 'middle', 'right')].filter(Boolean));
+  const pos = arrive && leave && arrive !== leave ? 'middle' : arrive || leave || 'middle';
+  return el('div', {className: 'r3'}, v(c.left ?? c.right, pos));
+}
+function arrowCell(c) {
+  const cell = el('div', {className: 'r3' + (c.gap ? ' gap' : '')});
+  if (c.gap || c.sign === '0') return cell;
+  const up = c.sign === '+';
+  cell.innerHTML = `<svg viewBox="0 0 60 60" preserveAspectRatio="none" role="img" aria-label="${up ? '↗' : '↘'}">
+    <path d="${up ? 'M6 54 L54 6 M40 6 H54 V20' : 'M6 6 L54 54 M40 54 H54 V40'}"/></svg>`;
+  return cell;
+}
+function drawTable(cols) {
+  const isPoint = c => 'x' in c, cell = (cls, text = '') => el('div', {className: cls}, text);
+  const grid = $('#bbt-grid');
+  // fixed-width arrow columns keep the arrows near 45°, like in the textbook
+  grid.style.gridTemplateColumns = '44px ' + cols.map(c => isPoint(c) ? 'minmax(44px, max-content)' : '112px').join(' ');
+  grid.replaceChildren(
+    cell('h r1', 'x'), ...cols.map(c => cell('r1', c.x ?? '')),
+    cell('h r2', 'y′'), ...cols.map(c => isPoint(c) ? cell('r2' + (c.dy === '||' ? ' bars' : ''), c.dy === '0' ? '0' : '')
+      : cell('r2' + (c.gap ? ' gap' : ''), c.gap ? '' : c.sign)),
+    cell('h r3', 'y'), ...cols.map((c, i) => isPoint(c) ? valueCell(c, cols[i - 1], cols[i + 1]) : arrowCell(c)),
+  );
+}
+// asymptotes dashed and inflection points marked on the graph, while the table is open
+function tableOverlay() {
+  const t = table?.data;
+  if (!t || table.row.hidden) return;
+  const cx = dnum(view.cx), cy = dnum(view.cy), sx = x => W / 2 + (x - cx) * view.scale, sy = y => H / 2 - (y - cy) * view.yscale;
+  g.save(); g.setLineDash([7, 6]); g.lineWidth = 1.5; g.strokeStyle = table.row.color; g.globalAlpha = .8;
+  g.beginPath();
+  for (const l of t.lines) {
+    if (l.kind === 'v') { g.moveTo(sx(l.x), 0); g.lineTo(sx(l.x), H); }
+    if (l.kind === 'h') { g.moveTo(0, sy(l.y)); g.lineTo(W, sy(l.y)); }
+    if (l.kind === 'o') { const x0 = cx - W / 2 / view.scale, x1 = cx + W / 2 / view.scale; g.moveTo(0, sy(l.a * x0 + l.b)); g.lineTo(W, sy(l.a * x1 + l.b)); }
+  }
+  g.stroke(); g.restore();
+  for (const b of t.bends) {
+    const x = sx(b.xv), y = sy(b.yv);
+    g.fillStyle = BG; g.strokeStyle = table.row.color; g.lineWidth = 2;
+    g.beginPath(); g.rect(x - 4, y - 4, 8, 8); g.fill(); g.stroke();
+    g.font = 'italic 15px "STIX Two Text", Georgia, serif'; g.fillStyle = INK; g.textAlign = 'left'; g.textBaseline = 'bottom';
+    haloText('I', x + 7, y - 4);
+  }
+}
+$('#bbt-close').onclick = () => setTable(null);
+
+// ---------- PNG: the views as they are on screen ----------
+$('#png').onclick = () => {
+  const out = document.createElement('canvas'), o = out.getContext('2d');
+  out.width = cv.width; out.height = cv.height;
+  o.fillStyle = BG; o.fillRect(0, 0, out.width, out.height);
+  o.drawImage(cv, 0, 0);
+  out.toBlob(b => { const a = el('a', {href: URL.createObjectURL(b), download: 'graph.png'}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); });
+};
+
+// ---------- examples, language, phone keys ----------
+function fillExamples() {
+  const pick = $('#examples');
+  pick.replaceChildren(el('option', {value: '', textContent: T('examples')}),
+    ...EXAMPLES.map(([gi, items]) => el('optgroup', {label: T('groups')[gi]},
+      ...items.map((ex, k) => el('option', {value: `${gi}:${k}`, textContent: ex[lang === 'vi' ? 1 : 0]})))));
+}
+$('#examples').onchange = e => {
+  const [gi, k] = e.target.value.split(':').map(Number);
+  e.target.value = '';
+  const ex = EXAMPLES.find(([g]) => g === gi)?.[1][k];
+  const mine = rows.map(r => r.text).filter(s => s.trim()).join('\n');
+  if (!ex || (mine && mine !== loadedTexts.split('\n').filter(s => s.trim()).join('\n') && !confirm(T('replace')))) return;
+  const [, , texts, extra = {}] = ex;
+  rows = [];
+  for (const text of texts) rows.push(newRow(text));
+  loadedTexts = texts.join('\n');
+  Object.assign(opts, {tmin: extra.t ? String(+extra.t[0].toFixed(4)) : '', tmax: extra.t ? String(+extra.t[1].toFixed(4)) : ''});
+  for (const o of ['pts', 'der']) if (o in extra) opts[o] = extra[o];
+  for (const inp of document.querySelectorAll('[data-opt]')) inp.type === 'checkbox' ? (inp.checked = !!opts[inp.dataset.opt]) : (inp.value = opts[inp.dataset.opt]);
+  saveOpts();
+  buildList(); setTable(null);
+  home(); changed();
+  let tries = 30; // the row's kind is known once the engine has answered
+  if ('table' in extra) setTimeout(function open() { canTable(rows[extra.table]?.item) ? setTable(rows[extra.table]) : --tries && setTimeout(open, 100); }, 100);
+};
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  for (const n of document.querySelectorAll('[data-t]')) n.textContent = T(n.dataset.t);
+  for (const n of document.querySelectorAll('[data-ttitle]')) n.title = n.ariaLabel = T(n.dataset.ttitle);
+  for (const n of document.querySelectorAll('[data-tph]')) n.placeholder = T(n.dataset.tph);
+  for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', b.dataset.lang === lang);
+  $('#help').innerHTML = T('helpList').map(s => `<li>${s}</li>`).join(''); // our own text, not the user's
+  document.title = T('title');
+  fillExamples();
+  buildList();
+  if (table) { table.key = ''; updateTable(); }
+  overlay();
+}
+for (const b of document.querySelectorAll('[data-lang]')) b.onclick = () => { lang = b.dataset.lang; localStorage.setItem('grapher.lang', lang); applyLang(); };
+
+let editing = null;
+list.addEventListener('focusin', e => { if (e.target.classList.contains('expr')) { editing = e.target; document.body.classList.add('typing'); } });
+list.addEventListener('focusout', () => setTimeout(() => { if (!list.contains(document.activeElement)) document.body.classList.remove('typing'); }, 150));
+for (const [label, text] of KEYS) {
+  const b = el('button', {type: 'button', textContent: label});
+  b.addEventListener('pointerdown', e => e.preventDefault()); // keep the cursor (and the keyboard) in the formula
+  b.onclick = () => {
+    const inp = editing?.isConnected ? editing : [...list.querySelectorAll('.expr')].at(-1);
+    const at = inp.selectionStart ?? inp.value.length;
+    inp.setRangeText(text, at, inp.selectionEnd ?? at, 'end');
+    inp.focus();
+    inp.dispatchEvent(new Event('input'));
+  };
+  $('#keys').append(b);
+}
+$('#add').onclick = () => { const i = rows.length - 1; rows[i].text.trim() ? buildList(rows.length) : buildList(i); };
+const phone = matchMedia('(max-width: 760px)');
+const placeTable = () => (phone.matches ? $('#keys') : $('#stage')).after($('#bbt')); // phone: next to the formulas
+phone.addEventListener('change', placeTable);
+placeTable();
+
+applyLang();
+requestAnimationFrame(tick);
+// the app stops a few minutes after its last page is gone; this tells it the page is still open
+setInterval(() => fetch('/api/ping', {method: 'POST'}).catch(() => {}), 30000);
+</script>
+</body>
+</html>
