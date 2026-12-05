@@ -32,9 +32,12 @@ app stops by itself a few minutes after you close its page.
 
 ## What it does
 
+- **A math editor like GeoGebra's**: fractions stack and powers rise as you type, and the ⌨ keys put in √, |x|,
+  fractions, Σ, ∏, ∫, d/dx, f′ and more, with empty boxes to fill in (Tab jumps to the next one).
 - **Graphs**: `y = 2x + 1`, any equation in x and y (`x^2 + y^2 = 25`), regions (`y < x^2`), points, polar
   (`r = 2 + cos(3θ)`) and parametric curves (`(cos(t), sin(t))`). You can type `ax²`, `√2 x` and `x⁻¹` as on paper.
 - **Sliders**: other letters such as a, b, k become sliders, and ▶ animates them. `f(x) = …` defines a function.
+- **Calculus**: sums and products (Σ, ∏), integrals with any bounds, derivatives d/dx and f′(x), nth roots and log base b.
 - **Key points**: roots, highs and lows, where curves cross, and the derivative f′(x) drawn dotted.
 - **Variation tables** (bảng biến thiên): exact values such as `1 − √2`, f′ factored, asymptotes and inflection points.
 - **Fractals**: `z -> z^2 + c` and your own formulas, zoomed as deep as you like, with as many digits as the zoom needs.
@@ -61,8 +64,10 @@ cargo test --release             # the engine's tests
 Release builds work on any x86-64 CPU. For a build that only has to run on your own PC, add
 `RUSTFLAGS="-C target-cpu=native"`: deep fractal zooms get faster with the CPU's FMA instruction.
 
-The page is `index.html` and the variation-table code is `table.py`. Both are built into the program. While
-you work on the page, `cargo run --release -- ../index.html` serves the file as it is on disk.
+The page is `index.html` and the variation-table code is `table.py`. Both are built into the program, along with
+the formula editor ([MathLive](https://mathlive.io) 0.111.4, MIT, in `lib/mathlive`). While you work on the page,
+`cargo run --release -- ../index.html` serves the file as it is on disk. `node tests/convert.mjs` checks how the
+page turns the editor's formulas into the text the engine reads.
 
 To publish a release, push a tag (`git tag v0.2.0 && git push origin v0.2.0`). GitHub Actions then builds the
 AppImage and the .exe and attaches them to the release.

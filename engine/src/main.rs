@@ -38,6 +38,30 @@ for url, sha in [
 compileall.compile_dir(sys.argv[1], quiet=1)  # so the first table starts as fast as the rest
 ";
 const READY: &str = "sympy-1.14.0-ready";
+/// the formula editor (MathLive, MIT, see lib/mathlive), served from inside the program so the app works offline
+const MATHLIVE: &[(&str, &[u8])] = &[
+    ("mathlive.min.js", include_bytes!("../../lib/mathlive/mathlive.min.js")),
+    ("fonts/KaTeX_AMS-Regular.woff2", include_bytes!("../../lib/mathlive/fonts/KaTeX_AMS-Regular.woff2")),
+    ("fonts/KaTeX_Caligraphic-Bold.woff2", include_bytes!("../../lib/mathlive/fonts/KaTeX_Caligraphic-Bold.woff2")),
+    ("fonts/KaTeX_Caligraphic-Regular.woff2", include_bytes!("../../lib/mathlive/fonts/KaTeX_Caligraphic-Regular.woff2")),
+    ("fonts/KaTeX_Fraktur-Bold.woff2", include_bytes!("../../lib/mathlive/fonts/KaTeX_Fraktur-Bold.woff2")),
+    ("fonts/KaTeX_Fraktur-Regular.woff2", include_bytes!("../../lib/mathlive/fonts/KaTeX_Fraktur-Regular.woff2")),
+    ("fonts/KaTeX_Main-Bold.woff2", include_bytes!("../../lib/mathlive/fonts/KaTeX_Main-Bold.woff2")),
+    ("fonts/KaTeX_Main-BoldItalic.woff2", include_bytes!("../../lib/mathlive/fonts/KaTeX_Main-BoldItalic.woff2")),
+    ("fonts/KaTeX_Main-Italic.woff2", include_bytes!("../../lib/mathlive/fonts/KaTeX_Main-Italic.woff2")),
+    ("fonts/KaTeX_Main-Regular.woff2", include_bytes!("../../lib/mathlive/fonts/KaTeX_Main-Regular.woff2")),
+    ("fonts/KaTeX_Math-BoldItalic.woff2", include_bytes!("../../lib/mathlive/fonts/KaTeX_Math-BoldItalic.woff2")),
+    ("fonts/KaTeX_Math-Italic.woff2", include_bytes!("../../lib/mathlive/fonts/KaTeX_Math-Italic.woff2")),
+    ("fonts/KaTeX_SansSerif-Bold.woff2", include_bytes!("../../lib/mathlive/fonts/KaTeX_SansSerif-Bold.woff2")),
+    ("fonts/KaTeX_SansSerif-Italic.woff2", include_bytes!("../../lib/mathlive/fonts/KaTeX_SansSerif-Italic.woff2")),
+    ("fonts/KaTeX_SansSerif-Regular.woff2", include_bytes!("../../lib/mathlive/fonts/KaTeX_SansSerif-Regular.woff2")),
+    ("fonts/KaTeX_Script-Regular.woff2", include_bytes!("../../lib/mathlive/fonts/KaTeX_Script-Regular.woff2")),
+    ("fonts/KaTeX_Size1-Regular.woff2", include_bytes!("../../lib/mathlive/fonts/KaTeX_Size1-Regular.woff2")),
+    ("fonts/KaTeX_Size2-Regular.woff2", include_bytes!("../../lib/mathlive/fonts/KaTeX_Size2-Regular.woff2")),
+    ("fonts/KaTeX_Size3-Regular.woff2", include_bytes!("../../lib/mathlive/fonts/KaTeX_Size3-Regular.woff2")),
+    ("fonts/KaTeX_Size4-Regular.woff2", include_bytes!("../../lib/mathlive/fonts/KaTeX_Size4-Regular.woff2")),
+    ("fonts/KaTeX_Typewriter-Regular.woff2", include_bytes!("../../lib/mathlive/fonts/KaTeX_Typewriter-Regular.woff2")),
+];
 
 static START: LazyLock<Instant> = LazyLock::new(Instant::now);
 static LAST: AtomicU64 = AtomicU64::new(0); // when the last request came, in seconds after START; 0: none yet
@@ -167,6 +191,10 @@ fn handle(mut s: TcpStream, page: Option<&Path>) -> std::io::Result<()> {
             None => reply(&mut s, "200 OK", "text/html; charset=utf-8", PAGE),
             Some(Ok(b)) => reply(&mut s, "200 OK", "text/html; charset=utf-8", &b),
             Some(Err(_)) => reply(&mut s, "404 Not Found", "text/plain", b"index.html not found"),
+        },
+        ("GET", p) if p.starts_with("/lib/mathlive/") => match MATHLIVE.iter().find(|(name, _)| p[14..] == **name) {
+            Some((name, b)) => reply(&mut s, "200 OK", if name.ends_with(".js") { "text/javascript; charset=utf-8" } else { "font/woff2" }, b),
+            None => reply(&mut s, "404 Not Found", "text/plain", b"not found"),
         },
         ("GET" | "POST", "/api/ping") => reply(&mut s, "200 OK", "text/plain", b"grapher"),
         ("POST", "/api/render") => match draw::render(&String::from_utf8_lossy(&body)) {
