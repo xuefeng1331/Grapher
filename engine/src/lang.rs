@@ -3,7 +3,7 @@
 //! reports unknown names so the page can offer sliders for them. Also differentiates y = f(x) rows exactly
 //! (the f′ overlay) and writes them out for sympy (the variation table).
 use crate::num::{named, Lit, F1};
-use crate::vm::{Func, Op, Prog, CF};
+use crate::vm::{Func, Lp, Op, Prog, CF};
 use std::collections::HashMap;
 
 /// keeps every tree walk (parse, compile, f′) shallow enough for the request thread's stack
@@ -19,6 +19,18 @@ const BUILTIN_NAMES: [&str; 37] = [
     "cosh", "tanh", "asinh", "acosh", "atanh", "sqrt", "cbrt", "exp", "ln", "log", "log10", "log2", "abs",
     "floor", "ceil", "round", "sign", "atan2", "hypot", "mod", "min", "max", "arcsinh", "arccosh",
 ];
+
+/// written by the page's math editor: sum(k², k, 1, n), prod(…), integral(f, t, a, b), deriv(f, x), nroot(x, n)
+const SPECIAL: [&str; 5] = ["sum", "prod", "integral", "deriv", "nroot"];
+
+fn loop_kind(f: &str) -> Option<Lp> {
+    Some(match f {
+        "sum" => Lp::Sum,
+        "prod" => Lp::Prod,
+        "integral" => Lp::Integral,
+        _ => return None,
+    })
+}
 
 fn constant(n: &str) -> Option<Lit> {
     named(n).map(|_| Lit::text(n))
@@ -166,7 +178,13 @@ fn lex(s: &str) -> Result<Vec<Tok>, String> {
             while i < cs.len() && (cs[i].is_alphabetic() || cs[i].is_ascii_digit() || cs[i] == '_') && greek(cs[i]).is_none() {
                 i += 1;
             }
-            out.push(Tok::Id(cs[st..i].iter().collect()));
+            let mut name: String = cs[st..i].iter().collect();
+            // f′(x), f″(x): a function's derivatives
+            while let Some(p @ ('\'' | '′' | '″')) = cs.get(i) {
+                name.push_str(if *p == '″' { "''" } else { "'" });
+                i += 1;
+            }
+            out.push(Tok::Id(name));
         } else {
             i += 1;
             let next = cs.get(i).copied();
@@ -200,6 +218,7 @@ fn lex(s: &str) -> Result<Vec<Tok>, String> {
                 '·' | '×' => Tok::Sym('*'),
                 '÷' => Tok::Sym('/'),
                 '!' if eq => return Err("≠ isn’t supported".into()),
+                '⬚' => return Err("fill in the empty boxes".into()),
                 _ => return Err(format!("can’t read “{c}”")),
             });
         }
@@ -360,7 +379,7 @@ pub struct Compiled {
 }
 
 fn definable(n: &str) -> bool {
-    !RESERVED.contains(&n) && builtin(n).is_none() && constant(n).is_none()
+    !RESERVED.contains(&n) && builtin(n).is_none() && constant(n).is_none() && !SPECIAL.contains(&n) && !n.contains('\'')
 }
 
 fn is_def(f: &str, args: &[Node]) -> bool {
@@ -421,6 +440,10 @@ impl Ctx<'_> {
     fn uses(&self, e: &Node, v: &str) -> bool {
         match e {
             Node::Name(n) => n == v || (self.splits(n) && n.contains(v)),
+            // Σ, Π, ∫ bind their counting letter: in sum(k², k, 1, n), k isn't used from outside
+            Node::Call(f, a) if loop_kind(f).is_some() && a.len() == 4 => {
+                self.uses(&a[2], v) || self.uses(&a[3], v) || (!matches!(&a[1], Node::Name(b) if b == v) && self.uses(&a[0], v))
+            }
             Node::Call(f, a) => f == v || a.iter().any(|a| self.uses(a, v)),
             Node::Tuple(a) => a.iter().any(|a| self.uses(a, v)),
             Node::Neg(a) => self.uses(a, v),
@@ -466,6 +489,26 @@ impl Ctx<'_> {
             }
             Node::Call(f, args) => {
                 let arity = |n: usize, want: &str| format!("{f} takes {want} argument{}", if n == 1 { "" } else { "s" });
+                if let Some(plain) = self.sugar(f, args) {
+                    return self.node(&plain?, local, out);
+                }
+                if let Some(kind) = loop_kind(f) {
+                    let [body, Node::Name(v), lo, hi] = &args[..] else { return Err(arity(4, "4")) };
+                    if builtin(v).is_some() || constant(v).is_some() {
+                        return Err(format!("{v} can’t be the counting letter"));
+                    }
+                    self.node(lo, local, out)?;
+                    self.node(hi, local, out)?;
+                    let j = local.iter().filter(|(_, op)| matches!(op, Op::Var(_))).count();
+                    if j >= 8 {
+                        return Err("too many Σ, Π or ∫ inside each other".into());
+                    }
+                    let mut inner = vec![(v.as_str(), Op::Var(j as u8))];
+                    inner.extend(local.iter().cloned());
+                    let body = self.ex(body, &inner)?;
+                    out.push(Op::Loop(kind, body));
+                    return Ok(());
+                }
                 if let Some(&(i, n)) = self.funcs.get(f) {
                     if args.len() != n {
                         return Err(arity(n, &n.to_string()));
@@ -823,11 +866,49 @@ impl Ctx<'_> {
                 None if self.splits(n) && map.iter().any(|(p, _)| n.contains(p.as_str())) => self.subst(&self.product(n)?, map)?,
                 None => e.clone(),
             },
+            // the counting letter of Σ, Π, ∫ is the loop's own inside it
+            Node::Call(f, a) if loop_kind(f).is_some() && a.len() == 4 => {
+                let inner: Vec<(String, Node)> = map.iter().filter(|(p, _)| !matches!(&a[1], Node::Name(b) if b == p)).cloned().collect();
+                Node::Call(f.clone(), vec![self.subst(&a[0], &inner)?, a[1].clone(), self.subst(&a[2], map)?, self.subst(&a[3], map)?])
+            }
             Node::Call(f, a) => Node::Call(f.clone(), a.iter().map(|x| self.subst(x, map)).collect::<Result<_, _>>()?),
             Node::Tuple(a) => Node::Tuple(a.iter().map(|x| self.subst(x, map)).collect::<Result<_, _>>()?),
             Node::Neg(a) => Node::Neg(self.subst(a, map)?.into()),
             Node::Bin(o, a, b) => Node::Bin(*o, self.subst(a, map)?.into(), self.subst(b, map)?.into()),
             Node::Num(_) => e.clone(),
+        })
+    }
+
+    /// the editor's derivatives, nth roots and logs to a base, as ordinary formulas
+    fn sugar(&self, f: &str, args: &[Node]) -> Option<Result<Node, String>> {
+        Some(match (f, args) {
+            ("deriv", [e]) => self.d(e, "x", 0),
+            ("deriv", [e, Node::Name(v)]) => self.d(e, v, 0),
+            ("deriv", _) => Err("deriv takes a formula and a letter".into()),
+            ("nroot", [a, n]) => Ok(match small_int(n) {
+                // an odd root of a negative number is real: ∛−8 = −2
+                Some(m) if m % 2.0 != 0.0 => mul(call("sign", vec![a.clone()]), pow(call("abs", vec![a.clone()]), div(k(1.0), n.clone()))),
+                _ => pow(a.clone(), div(k(1.0), n.clone())),
+            }),
+            ("nroot", _) => Err("nroot takes 2 arguments".into()),
+            ("log", [b, a]) => Ok(div(call("ln", vec![a.clone()]), call("ln", vec![b.clone()]))),
+            _ if f.ends_with('\'') => {
+                let base = f.trim_end_matches('\'');
+                let one = self.fnodes.get(base).is_some_and(|(ps, _)| ps.len() == 1) || matches!(builtin(base), Some(Builtin::One(_)));
+                let [a] = args else { return Some(Err(format!("{base}′ takes 1 argument"))) };
+                if !one {
+                    return Some(Err(format!("{base}′ needs a function of one letter, like {base}(x) = …")));
+                }
+                let mut g = call(base, vec![Node::Name("@".into())]); // @: a letter no formula can contain
+                for _ in 0..f.len() - base.len() {
+                    g = match self.d(&g, "@", 0) {
+                        Ok(g) => g,
+                        Err(e) => return Some(Err(e)),
+                    };
+                }
+                self.subst(&g, &[("@".into(), a.clone())])
+            }
+            _ => return None,
         })
     }
 
@@ -869,6 +950,23 @@ impl Ctx<'_> {
                 }
             }
             Node::Call(f, args) => {
+                if let Some(plain) = self.sugar(f, args) {
+                    return d(&plain?);
+                }
+                if let Some(kind) = loop_kind(f) {
+                    let [body, Node::Name(b), lo, hi] = &args[..] else { return Err(format!("{f} takes 4 arguments")) };
+                    let fixed = !self.uses(lo, v) && !self.uses(hi, v);
+                    return Ok(match kind {
+                        Lp::Sum if fixed => call("sum", vec![d(body)?, Node::Name(b.clone()), lo.clone(), hi.clone()]),
+                        // ∫ from a(v) to b(v) of f: f(b)·b′ − f(a)·a′, plus ∫ ∂f/∂v when f itself moves with v
+                        Lp::Integral => {
+                            let at = |p: &Node| self.subst(body, &[(b.clone(), p.clone())]);
+                            let ends = sub(mul(at(hi)?, d(hi)?), mul(at(lo)?, d(lo)?));
+                            if b != v && self.uses(body, v) { add(ends, call("integral", vec![d(body)?, Node::Name(b.clone()), lo.clone(), hi.clone()])) } else { ends }
+                        }
+                        _ => return Err(format!("{f} can’t be differentiated exactly here")),
+                    });
+                }
                 if let Some(body) = self.inline(f, args) {
                     return d(&body?);
                 }
@@ -962,6 +1060,12 @@ impl Ctx<'_> {
             Node::Bin('%', a, b) => format!("Mod({}, {})", s(a)?, s(b)?),
             Node::Bin(o, a, b) => format!("({} {o} {})", s(a)?, s(b)?),
             Node::Call(f, args) => {
+                if let Some(plain) = self.sugar(f, args) {
+                    return s(&plain?);
+                }
+                if loop_kind(f).is_some() {
+                    return Err("Σ, Π and ∫ can’t go into a variation table".into());
+                }
                 let a = args.iter().map(s).collect::<Result<Vec<_>, _>>()?;
                 if let Some((ps, body)) = self.fnodes.get(f) {
                     if ps.len() != a.len() {
@@ -1242,6 +1346,85 @@ mod tests {
     }
 
     /// f′ of the last row at x, as compiled by compile_all
+    /// the last row (y = …) at several x at once, so each point's own Σ bounds get tried together
+    fn last_at(rows: &[&str], xs: &[f64]) -> Vec<f64> {
+        use crate::vm::{run, Env, Lane, World};
+        let comp = compile_all(rows);
+        let defs = crate::draw::def_values::<f64>(&comp);
+        let p = match comp.items.last().unwrap() {
+            Kind::Fx(p) => p,
+            k => panic!("{rows:?}: {}", name(k)),
+        };
+        run(p, &World { funcs: &comp.funcs, defs: &defs }, &Env::new(Lane::Many(xs), Lane::One(0.0), Lane::One(0.0)), xs.len())
+    }
+
+    #[test]
+    fn sums_integrals_and_derivatives_from_the_editor() {
+        let near = |rows: &[&str], x: f64, want: f64| {
+            let got = last_at(rows, &[x])[0];
+            assert!((got - want).abs() < 1e-9 * want.abs().max(1.0), "{rows:?} at {x}: {got}, want {want}");
+        };
+        near(&["y = sum(k^2, k, 1, 4)"], 0.0, 30.0);
+        near(&["y = sum(x^k, k, 0, 3)"], 2.0, 15.0);
+        near(&["y = prod(k, k, 1, 5)"], 0.0, 120.0);
+        near(&["y = sum(k, k, 3, 1)"], 0.0, 0.0); // empty
+        near(&["y = sum(sum(j, j, 1, k), k, 1, 3)"], 0.0, 10.0); // 1 + 3 + 6
+        near(&["n = 4", "y = sum(1/k, k, 1, n)"], 0.0, 25.0 / 12.0);
+        near(&["f(m) = sum(k, k, 1, m)", "y = f(x)"], 4.0, 10.0); // inside a function, with its argument as bound
+        // every point its own bounds: partial sums 1 + 2 + … up to x
+        assert_eq!(last_at(&["y = sum(k, k, 1, x)"], &[0.5, 1.0, 3.5, 4.0, -2.0]), vec![0.0, 1.0, 6.0, 10.0, 0.0]);
+        assert!(last_at(&["y = sum(k, k, 1, x)"], &[1e9])[0].is_nan()); // too many terms
+        near(&["y = integral(t^2, t, 0, x)"], 3.0, 9.0);
+        near(&["y = integral(sin(t), t, 0, pi)"], 0.0, 2.0);
+        near(&["y = integral(x^2, x, 0, 1)"], 5.0, 1.0 / 3.0); // its own x, not the plot's
+        near(&["y = integral(exp(-t^2), t, 0, 10)"], 0.0, std::f64::consts::PI.sqrt() / 2.0);
+        near(&["y = deriv(x^3, x)"], 2.0, 12.0);
+        near(&["y = deriv(deriv(x^3, x), x)"], 2.0, 12.0);
+        near(&["f(x) = x^3", "y = f'(x)"], 2.0, 12.0);
+        near(&["f(x) = x^3", "y = f''(x)"], 2.0, 12.0);
+        near(&["f(t) = sin(t)", "y = f'(2x)"], 0.5, 1f64.cos()); // f′ at 2x, not (f(2x))′
+        near(&["y = sin'(x)"], 0.0, 1.0);
+        near(&["y = nroot(x, 3)"], -8.0, -2.0);
+        near(&["y = nroot(x, 4)"], 16.0, 2.0);
+        near(&["y = log(2, x)"], 8.0, 3.0);
+        // f′ of the plotted curve (key points use it): the fundamental theorem of calculus
+        assert!((slope(&["y = integral(t^2, t, 0, x)"], 2.0) - 4.0).abs() < 1e-12);
+        assert!((slope(&["y = integral(t x, t, 0, 1)"], 7.0) - 0.5).abs() < 1e-12);
+        assert!((slope(&["y = sum(x^k, k, 0, 3)"], 1.0) - 6.0).abs() < 1e-12);
+        let err = |rows: &[&str]| match compile_all(rows).items.last().unwrap() {
+            Kind::Err(m, _) => m.clone(),
+            k => panic!("{rows:?} should fail, got {}", name(k)),
+        };
+        assert_eq!(err(&["y = ⬚ + 1"]), "fill in the empty boxes");
+        assert_eq!(err(&["y = sum(k, k, 1)"]), "sum takes 4 arguments");
+        assert_eq!(err(&["y = g'(x)"]), "g′ needs a function of one letter, like g(x) = …");
+        assert_eq!(err(&["y = sum(k, pi, 1, 3)"]), "pi can’t be the counting letter");
+        assert!(name(&compile_all(&["sum(a, b) = a + b"]).items[0]).starts_with("err"));
+        // the variation table gets derivatives written out, and a clear no for the rest
+        assert_eq!(sympy_text(&["y = deriv(x^3, x)"], 0).unwrap(), "((3) * (x**(2)))");
+        assert!(sympy_text(&["y = sum(k, k, 1, x)"], 0).is_err());
+    }
+
+    #[test]
+    fn the_editors_text_means_what_it_shows() {
+        // the page turns the editor's LaTeX into text of this shape: spaces between letters, brackets around powers
+        let near = |rows: &[&str], x: f64, want: f64| {
+            let got = last_at(rows, &[x])[0];
+            assert!((got - want).abs() < 1e-9 * want.abs().max(1.0), "{rows:?} at {x}: {got}, want {want}");
+        };
+        let e = std::f64::consts::E;
+        near(&["y = 2 xe^(x)"], 1.0, 2.0 * e); // x·eˣ, not (xe)ˣ
+        near(&["y = x (x + 1)"], 2.0, 6.0);
+        near(&["y = sin(x)^(2)"], 1.0, 1f64.sin().powi(2));
+        near(&["f(x) = x^(2)", "y = f (x)^(2)"], 2.0, 16.0);
+        near(&["y = ((x^(2))/4) - 3"], 2.0, -2.0);
+        near(&["y = abs((x - 1))"], -1.0, 2.0);
+        near(&["y = sum (k^(2), k, 1, 4)"], 0.0, 30.0);
+        near(&["y = asin(x)"], 1.0, std::f64::consts::FRAC_PI_2);
+        near(&["y = x^(-1)"], 4.0, 0.25);
+        near(&["a = -2.5", "y = a x"], 2.0, -5.0);
+    }
+
     fn slope(rows: &[&str], x: f64) -> f64 {
         use crate::vm::{run, Env, Lane, World};
         let comp = compile_all(rows);

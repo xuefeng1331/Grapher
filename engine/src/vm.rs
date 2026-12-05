@@ -9,6 +9,7 @@ pub enum Op {
     Y,
     T,
     Arg(u8),
+    Var(u8), // the counting letter of the j-th Σ / Π / ∫ around this point of the formula
     Def(u32),
     Call(u32, u8),
     F1(F1),
@@ -36,6 +37,15 @@ pub enum Op {
     CDiv,
     CPowI(i32),
     C1(CF),
+    /// pops the two bounds and runs `body` for each k (or each node of the integral) with Var(j) set
+    Loop(Lp, Prog),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Lp {
+    Sum,
+    Prod,
+    Integral,
 }
 
 /// complex functions of one complex value (Re, Im, Abs, Arg give a real result with im = 0)
@@ -88,12 +98,12 @@ impl<'a, N: Num> Env<'a, N> {
 }
 
 pub fn run<N: Num>(prog: &[Op], w: &World<N>, env: &Env<N>, len: usize) -> Vec<N> {
-    exec(prog, w, env, &[], len, 0).pop().unwrap_or_else(|| vec![N::nan(); len])
+    exec(prog, w, env, &[], len, 0, &[]).pop().unwrap_or_else(|| vec![N::nan(); len])
 }
 
 /// one fractal step: Arg(0), Arg(1) hold (u, v) and the program leaves the next (u, v) on the stack
 pub fn run_pair<N: Num>(prog: &[Op], w: &World<N>, env: &Env<N>, args: &[Vec<N>], len: usize) -> (Vec<N>, Vec<N>) {
-    let mut st = exec(prog, w, env, args, len, 0);
+    let mut st = exec(prog, w, env, args, len, 0, &[]);
     match (st.pop(), st.pop()) {
         (Some(v), Some(u)) => (u, v),
         _ => (vec![N::nan(); len], vec![N::nan(); len]),
@@ -107,7 +117,8 @@ fn lane<N: Num>(l: Lane<N>, len: usize) -> Vec<N> {
     }
 }
 
-fn exec<N: Num>(prog: &[Op], w: &World<N>, env: &Env<N>, args: &[Vec<N>], len: usize, depth: u32) -> Vec<Vec<N>> {
+/// `vars`: the counting letters of the loops this program runs inside (a function call starts afresh)
+fn exec<N: Num>(prog: &[Op], w: &World<N>, env: &Env<N>, args: &[Vec<N>], len: usize, depth: u32, vars: &[Vec<N>]) -> Vec<Vec<N>> {
     let mut st: Vec<Vec<N>> = Vec::with_capacity(8);
     let bool = |c: bool| N::from_f64(if c { 1.0 } else { 0.0 });
     for op in prog {
@@ -117,12 +128,13 @@ fn exec<N: Num>(prog: &[Op], w: &World<N>, env: &Env<N>, args: &[Vec<N>], len: u
             Op::Y => st.push(lane(env.y, len)),
             Op::T => st.push(lane(env.t, len)),
             Op::Arg(i) => st.push(args[*i as usize].clone()),
+            Op::Var(j) => st.push(vars[*j as usize].clone()),
             Op::Def(i) => st.push(vec![w.defs[*i as usize]; len]),
             Op::Call(f, n) => {
                 let a = st.split_off(st.len() - *n as usize);
                 st.push(match w.funcs.get(*f as usize) {
                     // depth limit: a function that calls itself would never finish
-                    Some(Some(func)) if depth < 10 => exec(&func.prog, w, env, &a, len, depth + 1).pop().unwrap_or_else(|| vec![N::nan(); len]),
+                    Some(Some(func)) if depth < 10 => exec(&func.prog, w, env, &a, len, depth + 1, &[]).pop().unwrap_or_else(|| vec![N::nan(); len]),
                     _ => vec![N::nan(); len],
                 });
             }
@@ -156,9 +168,78 @@ fn exec<N: Num>(prog: &[Op], w: &World<N>, env: &Env<N>, args: &[Vec<N>], len: u
             Op::CDiv => mapc2(&mut st, cdiv),
             Op::CPowI(k) => mapc1(&mut st, |z| cpowi(z, *k)),
             Op::C1(f) => mapc1(&mut st, |z| cf(*f, z)),
+            Op::Loop(kind, body) => {
+                let (hi, lo) = (st.pop().unwrap(), st.pop().unwrap());
+                let mut vars = vars.to_vec();
+                vars.push(vec![]);
+                let term = |v: Vec<N>, vars: &mut Vec<Vec<N>>| {
+                    *vars.last_mut().unwrap() = v;
+                    exec(body, w, env, args, len, depth, vars).pop().unwrap_or_else(|| vec![N::nan(); len])
+                };
+                st.push(match kind {
+                    Lp::Integral => integral(&lo, &hi, |t| term(t, &mut vars)),
+                    _ => series(*kind == Lp::Prod, &lo, &hi, len, |k| term(k, &mut vars)),
+                });
+            }
         }
     }
     st
+}
+
+/// the most terms one point's Σ or Π adds up; a longer range is undefined there
+const MAX_TERMS: f64 = 10_000.0;
+
+/// Σ (or Π) over the whole numbers k with lo ≤ k ≤ hi, each point with its own bounds
+fn series<N: Num>(prod: bool, lo: &[N], hi: &[N], len: usize, mut term: impl FnMut(Vec<N>) -> Vec<N>) -> Vec<N> {
+    // a hair of slack, so a bound computed as 2.9999999 still counts 3
+    let range: Vec<Option<(f64, f64)>> = (lo.iter().zip(hi))
+        .map(|(a, b)| {
+            let (a, b) = ((a.f64() - 1e-9).ceil(), (b.f64() + 1e-9).floor());
+            (a.is_finite() && b.is_finite() && b - a < MAX_TERMS).then_some((a, b))
+        })
+        .collect();
+    let empty = N::from_f64(if prod { 1.0 } else { 0.0 });
+    let mut acc: Vec<N> = range.iter().map(|r| if r.is_some() { empty } else { N::nan() }).collect();
+    let first = range.iter().flatten().map(|r| r.0).fold(f64::INFINITY, f64::min);
+    let last = range.iter().flatten().map(|r| r.1).fold(f64::NEG_INFINITY, f64::max).min(first + MAX_TERMS);
+    let mut k = first;
+    while k <= last {
+        let v = term(vec![N::from_f64(k); len]);
+        for ((a, r), v) in acc.iter_mut().zip(&range).zip(v) {
+            if matches!(r, Some((l, h)) if *l <= k && k <= *h) {
+                *a = if prod { *a * v } else { *a + v };
+            }
+        }
+        k += 1.0;
+    }
+    for (a, r) in acc.iter_mut().zip(&range) {
+        if matches!(r, Some((_, h)) if *h > last) {
+            *a = N::nan(); // its range went past what the points together could afford
+        }
+    }
+    acc
+}
+
+/// 8-point Gauss–Legendre (nodes ±x, weight w) on each of 16 panels: smooth integrands come out to ~15 digits
+const GAUSS8: [(f64, f64); 4] = [(0.1834346424956498, 0.3626837833783620), (0.5255324099163290, 0.3137066458778873), (0.7966664774136267, 0.2223810344533745), (0.9602898564975363, 0.1012285362903763)];
+const PANELS: usize = 16;
+
+fn integral<N: Num>(lo: &[N], hi: &[N], mut f: impl FnMut(Vec<N>) -> Vec<N>) -> Vec<N> {
+    let h: Vec<N> = lo.iter().zip(hi).map(|(&a, &b)| (b - a) / N::from_f64(PANELS as f64)).collect();
+    let mut acc = vec![N::from_f64(0.0); lo.len()];
+    for p in 0..PANELS {
+        for (x, w) in GAUSS8 {
+            for s in [-x, x] {
+                let u = N::from_f64(p as f64 + 0.5 + 0.5 * s); // where in the range, in panel widths
+                let v = f(lo.iter().zip(&h).map(|(&a, &h)| a + h * u).collect());
+                let w = N::from_f64(0.5 * w);
+                for ((a, v), h) in acc.iter_mut().zip(v).zip(&h) {
+                    *a = *a + v * w * *h;
+                }
+            }
+        }
+    }
+    acc
 }
 
 fn cmul<N: Num>(a: (N, N), b: (N, N)) -> (N, N) {
