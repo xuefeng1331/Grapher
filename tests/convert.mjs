@@ -27,7 +27,7 @@ for (const [text, back] of [
   ['y = 2x + 1', 'y = 2 x + 1'], ['y = ax² + bx + c', 'y = ax^(2) + bx + c'], ['f(x) = x^3 - 3x', 'f (x) = x^(3) - 3 x'],
   ['y = |x| - 1', 'y = abs(x) - 1'], ['y = √(x) + x⁻¹', 'y = sqrt(x) + x^(-1)'], ['y = sum(k^2, k, 1, n)', 'y = sum(k^(2), k, 1, n)'],
   ['y = log(2, x)', 'y = log(2, x)'], ['a = -2.5', 'a = -2.5'], ['y = 1/(1+e^(-x))', 'y = (1/(1 + e^(-x)))'], ["y = f'(x)", "y = f' (x)"],
-  ['y = integral(t^2, t, 0, x)', 'y = integral(t^(2), t, 0, x)'], ['y = deriv(x^3, x)', 'y = deriv(x^(3), x)'], ['y = nroot(x, 5)', 'y = nroot(x, 5)'],
+  ['y = integral(t^2, t, 0, x)', 'y = integral(t^(2), t, 0, x)'], ['-2x^4 + 3x^2', '-2 x^(4) + 3 x^(2)'], ['y = -x^2', 'y = -x^(2)'], ['y = deriv(x^3, x)', 'y = deriv(x^(3), x)'], ['y = nroot(x, 5)', 'y = nroot(x, 5)'],
 ]) check(toText(toLatex(text)), back, text);
 
 // text the editor can't show as math still comes through without throwing
