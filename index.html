@@ -648,7 +648,8 @@ function toLatex(text) {
   const fail = () => { throw new Error('unreadable'); };
   // a tree: {n: number | name | call | neg | bin | tuple}
   const top = () => { const parts = [expr()]; while (['=', '<', '>', '<=', '>=', '->'].includes(toks[p]?.s) && toks[p].t === 'op') { parts.push(toks[p++].s, expr()); } return parts; };
-  function expr() { let l = term(); for (;;) { if (eat('+')) l = {n: 'bin', o: '+', a: l, b: term()}; else if (eat('-')) l = {n: 'bin', o: '-', a: l, b: term()}; else return l; } }
+  // a leading minus covers the whole term: -2x⁴ is −(2x⁴), shown without brackets
+  function expr() { let l = eat('-') ? {n: 'neg', a: term()} : term(); for (;;) { if (eat('+')) l = {n: 'bin', o: '+', a: l, b: term()}; else if (eat('-')) l = {n: 'bin', o: '-', a: l, b: term()}; else return l; } }
   function term() {
     let l = unary();
     for (;;) {
