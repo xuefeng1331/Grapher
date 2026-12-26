@@ -59,7 +59,9 @@ header select{max-width:120px}
 .fr input{width:90px;-moz-appearance:textfield}
 .play{width:30px;height:26px;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--c);cursor:pointer;font-size:11px;flex:none}
 .play[aria-pressed=true]{background:var(--c);color:var(--paper);border-color:var(--c)}
-.add{display:block;width:100%;height:44px;padding-left:54px;border:0;background:none;text-align:left;color:var(--muted);cursor:pointer}
+.adds{display:flex}
+.add{height:44px;padding:0 16px;border:0;background:none;text-align:left;color:var(--muted);cursor:pointer}
+.add:first-child{padding-left:54px}
 .add:hover{color:var(--accent)}
 
 section,details{padding:12px 16px;border-top:1px solid var(--line)}
@@ -144,7 +146,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   </header>
   <div class="sheet">
     <div id="list"></div>
-    <button id="add" class="add" type="button" data-t="add">+ Add formula</button>
+    <div class="adds"><button id="add" class="add" type="button" data-t="add">+ Add formula</button><button id="addslider" class="add" type="button" data-t="addSlider">+ Slider</button></div>
   </div>
   <details>
     <summary data-t="view">View</summary>
@@ -195,7 +197,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 // ---------- words: English and Vietnamese ----------
 const TEXT = {
   en: {
-    title: 'Grapher', add: '+ Add formula', placeholder: 'Type an equation…', examples: 'Examples…', view: 'View', to: 'to',
+    title: 'Grapher', add: '+ Add formula', addSlider: '+ Slider', placeholder: 'Type an equation…', examples: 'Examples…', view: 'View', to: 'to',
     reset: 'Reset view', options: 'Options',
     equalNote: 'With equal axes on, the other range follows the window’s shape.',
     optEqual: 'Equal axes, so circles look round', optPts: 'Roots, highs and lows, crossings', optDer: 'Derivative f′(x), dotted',
@@ -219,7 +221,7 @@ const TEXT = {
       '<b>x^2 + y^2 = 25</b>: any equation in x and y, like <b>(x − 1)² + (y + 2)² = 9</b>. ², ³, ⁻¹ and √ work too.',
       '<b>y &lt; x^2</b>: shade a region. <b>(2, 1)</b>: a point.',
       '<b>r = 2 + cos(3θ)</b>: polar. <b>(cos(t), sin(t))</b>: parametric.',
-      'Other letters like a, b, k become sliders. ▶ animates them. <b>f(x) = …</b> defines a function.',
+      'Other letters like a, b, k become sliders, or click <b>+ Slider</b> for a new one. ▶ animates them. <b>f(x) = …</b> defines a function.',
       '<b>z -&gt; z^2 + c</b>: a fractal, computed with as many digits as the zoom needs.',
       'Click <b>Table</b> next to a y = f(x) formula for its variation table, asymptotes and inflection points, exactly.',
       'Functions: sin cos tan sec csc cot asin acos atan sinh cosh tanh exp ln, log (base 10), log2 sqrt cbrt abs sign floor ceil round min max mod atan2 hypot. Constants: pi e tau phi.',
@@ -230,7 +232,7 @@ const TEXT = {
     ],
   },
   vi: {
-    title: 'Đồ thị', add: '+ Thêm công thức', placeholder: 'Nhập công thức…', examples: 'Ví dụ…', view: 'Khung nhìn', to: 'đến',
+    title: 'Đồ thị', add: '+ Thêm công thức', addSlider: '+ Thanh trượt', placeholder: 'Nhập công thức…', examples: 'Ví dụ…', view: 'Khung nhìn', to: 'đến',
     reset: 'Đặt lại khung nhìn', options: 'Tùy chọn',
     equalNote: 'Khi bật trục đều, khoảng còn lại tự điều chỉnh theo khung hình.',
     optEqual: 'Trục đều, để đường tròn trông tròn', optPts: 'Hiện nghiệm, cực trị và giao điểm', optDer: 'Hiện đạo hàm f′(x) bằng nét chấm',
@@ -254,7 +256,7 @@ const TEXT = {
       '<b>x^2 + y^2 = 25</b>: phương trình bất kỳ theo x và y, như <b>(x − 1)² + (y + 2)² = 9</b>. Gõ được cả ², ³, ⁻¹ và √.',
       '<b>y &lt; x^2</b>: tô miền. <b>(2, 1)</b>: một điểm.',
       '<b>r = 2 + cos(3θ)</b>: tọa độ cực. <b>(cos(t), sin(t))</b>: đường tham số.',
-      'Các chữ cái khác như a, b, k sẽ thành thanh trượt. Bấm ▶ để chạy. <b>f(x) = …</b> định nghĩa hàm.',
+      'Các chữ cái khác như a, b, k sẽ thành thanh trượt, hoặc bấm <b>+ Thanh trượt</b> để thêm mới. Bấm ▶ để chạy. <b>f(x) = …</b> định nghĩa hàm.',
       '<b>z -&gt; z^2 + c</b>: fractal, tính với số chữ số đủ cho mức phóng to.',
       'Bấm <b>BBT</b> cạnh công thức y = f(x) để xem bảng biến thiên, tiệm cận và điểm uốn, với giá trị chính xác.',
       'Hàm: sin cos tan sec csc cot asin acos atan sinh cosh tanh exp ln, log (cơ số 10), log2 sqrt cbrt abs sign floor ceil round min max mod atan2 hypot. Hằng số: pi e tau phi.',
@@ -1514,6 +1516,14 @@ for (const b of document.querySelectorAll('[data-lang]')) b.onclick = () => { la
 list.addEventListener('focusin', e => { if (e.target.classList.contains('expr')) document.body.classList.add('typing'); });
 list.addEventListener('focusout', () => setTimeout(() => { if (!list.contains(document.activeElement)) document.body.classList.remove('typing'); }, 150));
 $('#add').onclick = () => { const i = rows.length - 1; rows[i].text.trim() ? buildList(rows.length) : buildList(i); };
+// a slider of their own: a letter a formula is missing, else the first one no row defines; set to 1, ready to rename or retype
+$('#addslider').onclick = () => {
+  const taken = new Set(rows.map(r => /^\s*([\p{L}][\p{L}\p{N}_]*)\s*[=(]/u.exec(r.text)?.[1]));
+  const name = [...rows.flatMap(r => r.item?.missing ?? []), ...'abcdhkmnpqsuvw'].find(c => !taken.has(c)) ?? Array.from({length: 1000}, (_, k) => `k_${k + 1}`).find(n => !taken.has(n));
+  const i = rows.at(-1).text.trim() ? rows.length : rows.length - 1; // above the empty last line
+  rows.splice(i, 0, newRow(`${name} = 1`));
+  buildList(i); changed();
+};
 const phone = matchMedia('(max-width: 760px)');
 const placeTable = () => (phone.matches ? $('.sheet') : $('#stage')).after($('#bbt')); // phone: next to the formulas
 phone.addEventListener('change', placeTable);
